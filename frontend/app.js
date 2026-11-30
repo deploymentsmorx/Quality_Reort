@@ -214,7 +214,20 @@ function field(row, name, className, listId) {
 function renderGrid() {
   const body = $("gridBody");
   body.replaceChildren();
+  let lastSection = "";
+  const span = $("grid").tHead.rows[0].cells.length || 10;
   visibleRows().forEach((row) => {
+    if (isIncoming() && row.work_area && row.work_area !== lastSection) {
+      lastSection = row.work_area;
+      const banner = document.createElement("tr");
+      const title = document.createElement("td");
+      title.colSpan = span;
+      title.textContent = row.work_area;
+      title.style.fontWeight = "600";
+      title.style.background = "#e7f2f1";
+      banner.append(title);
+      body.append(banner);
+    }
     if (!row._key) row._key = row.id ? `id-${row.id}` : `new-${crypto.randomUUID()}`;
     evaluate(row);
     const tr = document.createElement("tr");
@@ -1057,6 +1070,9 @@ async function chooseFormat(id) {
   state.rows = spec.rows.map((row) => ({ ...row, id: null, _key: `new-${crypto.randomUUID()}` }));
   state.job.part_number = spec.part_number;
   state.job.part_name = spec.part_name;
+  state.job.company_name = spec.company || state.job.company_name;
+  state.job.customer = spec.customer || state.job.customer;
+  if (spec.form_no) state.job.doc_number = `${spec.form_no} ${spec.form_rev || ""} ${spec.form_date || ""}`.trim();
   fillJobForm();
   applyFormatChrome();
   refreshFilters();

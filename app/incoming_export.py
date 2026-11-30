@@ -59,7 +59,7 @@ def _render(job, rows: list[dict], excel: bool) -> bytes:
     labels = observation_labels(kind)
     ordered = sorted(rows, key=lambda row: int(row.get("sort_index") or 0))
     header = [
-        ["Company", spec["company"], "Format", spec["name"]],
+        ["Company", spec["company"], "Form", " ".join(part for part in (spec.get("form_no"), spec.get("form_rev"), spec.get("form_date")) if part)],
         ["Part / Drg No", meta.get("part_number") or spec["part_number"], "PO No.", meta.get("po_number") or ""],
         ["Rev No.", meta.get("revision") or "", "Lot size", meta.get("lot_size") or ""],
         ["Part name", meta.get("part_name") or spec["part_name"], "Serial No.", meta.get("serial_number") or ""],
@@ -91,8 +91,8 @@ def _render(job, rows: list[dict], excel: bool) -> bytes:
         [f"Prepared By: {meta.get('prepared_by') or ''}", "", "", "", "", f"Approved By: {meta.get('approved_by') or ''}"],
     ]
     if excel:
-        return _xlsx(spec["title"], header, table_head, body, footer)
-    return _pdf(spec["title"], header, table_head, body, footer)
+        return _xlsx(f"{spec['title']} — {spec['name']}", header, table_head, body, footer)
+    return _pdf(f"{spec['title']} — {spec['name']}", header, table_head, body, footer)
 
 
 def _pdf(title: str, header: list, table_head: list, body: list, footer: list) -> bytes:

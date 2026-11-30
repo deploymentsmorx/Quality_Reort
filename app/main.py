@@ -969,7 +969,19 @@ def _run_incoming_upload(session: Session, job: Job, payload: bytes, filename: s
 @app.get("/api/report-formats")
 def list_report_formats():
     return [
-        {"id": key, "name": spec["name"], "part_number": spec["part_number"], "part_name": spec["part_name"], "rows": template_rows(key)}
+        {
+            "id": key,
+            "name": spec["name"],
+            "part_number": spec["part_number"],
+            "part_name": spec["part_name"],
+            "company": spec.get("company") or "",
+            "customer": spec.get("customer") or "",
+            "form_no": spec.get("form_no") or "",
+            "form_rev": spec.get("form_rev") or "",
+            "form_date": spec.get("form_date") or "",
+            "note": spec.get("note") or "",
+            "rows": template_rows(key),
+        }
         for key, spec in FORMATS.items()
     ]
 

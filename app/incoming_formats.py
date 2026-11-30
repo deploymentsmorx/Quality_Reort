@@ -67,6 +67,9 @@ FORMATS: dict[str, dict] = {
         "customer": "Metco india pvt ltd",
         "obs_groups": [("Vendor", 5), ("Metco", 5)],
         "note": "General tolerances taken from N11477752 & Assembly Requirement (VC Vernier Calliper, BP Bevel protector, TG Thread gauge, MT Measuring Tape, WG Weld gauge, RG Radius Gauge)",
+        "form_no": "IMP-STR-FRM-04",
+        "form_rev": "REV/02",
+        "form_date": "19 NOV 2019",
         "rows": [
             _row("1. Visual appearance", "A  Surface Finish", "Grinding Marks, Material handling Defects etc."),
             _row("1. Visual appearance", "B  Welding Quality", "Free from Porosity, blow holes, Undercuts, Weld Spatters, slag and other welding defects"),
@@ -83,7 +86,22 @@ FORMATS: dict[str, dict] = {
             _row("2. Item Dimensions", "4  DISTANCE", "5", "±0.20", "VC"),
             _row("2. Item Dimensions", "5  THICKNESS", "8", "(+12.5%, -5%)", "VC"),
             _row("2. Item Dimensions", "6  ANGLE", "45°", "±1°", "DP"),
-            _row("3. Raw Material", "1) 2) 3)", "Status after self verification of TC's as per STD./ N Doc"),
+            _row("3. Raw Material", "1", "Status after self verification of TC's as per STD./ N Doc"),
+            _row("3. Raw Material", "2", "Status after self verification of TC's as per STD./ N Doc"),
+            _row("3. Raw Material", "3", "Status after self verification of TC's as per STD./ N Doc"),
+            _row("4. General notes", "1", "Submitting the above documents does not absolve the supplier from providing a sound/correct part."),
+            _row("4. General notes", "2", "Metco reserves the right to ask for other documents also to ensure the correctness of the parts."),
+            _row("4. General notes", "3", "Metco inspector reserves the right to check/inspect other dimensions as per Metco standards."),
+            _row("4. General notes", "4", "Any waiver does not absolve the supplier. Non-conformance found at any stage lies with the supplier."),
+            _row("4. General notes", "5", "Measuring instruments used for inspection should be calibrated from a NABL accredited laboratory."),
+            _row("4. General notes", "6", "Material used for fabrication should be free from pitting, lamination and other material defects."),
+            _row("4. General notes", "7", "Part no. and vendor code should be hard punch on the job."),
+            _row("5. Result", "ACCEPTED", ""),
+            _row("5. Result", "REJECTED", ""),
+            _row("5. Result", "ACCEPTED ON DEVIATION", ""),
+            _row("5. Result", "ACCEPTED ON TEMPORARY DEVIATION", ""),
+            _row("6. Sign off", "PREPARED BY", ""),
+            _row("6. Sign off", "Approved by", ""),
         ],
     },
     "inc710639": {
@@ -145,10 +163,24 @@ def format_ids() -> list[str]:
 
 
 def row_code(item: dict) -> str:
-    """Match the printed Sl on the sheet: A–H, dimension number, or RM1/RM2."""
-    token = str(item["parameter"]).strip().split()[0]
-    if str(item["section"]).startswith("3"):
-        return "RM"
+    """Match the printed Sl on the sheet."""
+    token = str(item["parameter"]).strip().split()[0].strip(")")
+    section = str(item["section"])
+    if section.startswith("3"):
+        return f"RM{token}"
+    if section.startswith("4"):
+        return f"N{token}"
+    if section.startswith("5"):
+        text = str(item["parameter"]).upper()
+        if "TEMPORARY" in text:
+            return "RTEMP"
+        if "DEVIATION" in text:
+            return "RDEV"
+        if "REJECT" in text:
+            return "RREJ"
+        return "RACC"
+    if section.startswith("6"):
+        return "PREP" if token.upper().startswith("PREP") else "APPR"
     return token
 
 
