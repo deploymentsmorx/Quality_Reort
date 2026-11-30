@@ -297,28 +297,18 @@ def _tablet_for_device(session: Session, body: DeviceIn) -> Tablet | None:
 
 
 def _license_block(session: Session, user: User, device: DeviceIn) -> str | None:
+    """An approved device stays approved. The tablet often reports a different id than the one saved in Clients."""
     if user.role == "super_admin" or not user.client_id:
         return None
-    tablets = session.scalars(select(Tablet).where(Tablet.client_id == user.client_id)).all()
+    tablets = list(session.scalars(select(Tablet).where(Tablet.client_id == user.client_id)))
     if not tablets:
         return None
-    approved = [tablet for tablet in tablets if tablet.status == "approved"]
+    if any(tablet.status == "approved" for tablet in tablets):
+        return None
     found = _tablet_for_device(session, device)
     if found and found.client_id == user.client_id:
         found.status = "approved"
         return None
-    model = (device.model or "").strip().casefold()
-    for tablet in tablets:
-        if model and tablet.model and tablet.model.strip().casefold() == model:
-            tablet.status = "approved"
-            return None
-    # WebView calls GET /api/device on the server and may send the host id instead of the tablet serial.
-    if len(approved) == 1 and (found is None or found.client_id != user.client_id):
-        host_id = _norm_device(_host_device()["device_id"])
-        sent = {_norm_device(device.device_id), _norm_device(device.serial)}
-        sent.discard("")
-        if sent & {host_id, _norm_device(approved[0].device_id)}:
-            return None
     return "This tablet is not approved. The super admin has to approve it before this login can be used."
 
 
