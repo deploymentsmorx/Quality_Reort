@@ -32,6 +32,7 @@ class JobIn(BaseModel):
     po_number: str = ""
     grn_number: str = ""
     sample_size: str = ""
+    lot_size: str = ""
     inspection_result: str = ""
     prepared_by: str = ""
     approved_by: str = ""
@@ -58,6 +59,7 @@ class JobIn(BaseModel):
         "po_number",
         "grn_number",
         "sample_size",
+        "lot_size",
         "inspection_result",
         "prepared_by",
         "approved_by",
@@ -86,6 +88,11 @@ class RowIn(BaseModel):
     m3: str = ""
     m4: str = ""
     m5: str = ""
+    m6: str = ""
+    m7: str = ""
+    m8: str = ""
+    m9: str = ""
+    m10: str = ""
     tol_text: str = ""
     m1_confident: bool = True
     m2_confident: bool = True
@@ -108,6 +115,11 @@ class RowIn(BaseModel):
         "m3",
         "m4",
         "m5",
+        "m6",
+        "m7",
+        "m8",
+        "m9",
+        "m10",
         "tol_text",
         "m1_source",
         "m2_source",

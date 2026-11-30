@@ -227,7 +227,9 @@ function renderGrid() {
       field(row, "tol", "tol"),
       field(row, "instrument", "instrument", "instrumentNames"),
     ];
-    if (isIncoming()) {
+    if (state.job?.report_format === "inc520") {
+      ["m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8", "m9", "m10"].forEach((name) => cells.push(field(row, name, "measure")));
+    } else if (isIncoming()) {
       cells.push(field(row, "m1", "measure"), field(row, "m2", "measure"), field(row, "m3", "measure"), field(row, "m4", "measure"), field(row, "m5", "measure"));
     } else {
       cells.push(field(row, "m1", "measure"), field(row, "m2", "measure"));
@@ -318,7 +320,7 @@ function fillJobForm() {
 function readJobForm() {
   const form = $("jobForm");
   const job = { ...state.job };
-  ["job_number", "part_name", "drawing_number", "customer", "report_date", "company_name", "serial_number", "doc_number", "po_number", "grn_number", "sample_size", "inspection_result", "prepared_by", "approved_by"].forEach((key) => {
+  ["job_number", "part_name", "drawing_number", "customer", "report_date", "company_name", "serial_number", "doc_number", "po_number", "grn_number", "sample_size", "lot_size", "inspection_result", "prepared_by", "approved_by"].forEach((key) => {
     if (form.elements[key]) job[key] = form.elements[key].value.trim();
   });
   job.report_format = $("reportFormat").value;
@@ -336,7 +338,10 @@ function applyFormatChrome() {
   const title = $("reportFormat").selectedOptions[0]?.textContent || "CTQ Inspection report";
   const fixed = document.querySelector(".ctq-fixed");
   if (fixed) fixed.textContent = incoming ? title : "CTQ Inspection report";
-  const heads = incoming
+  const wide = state.job?.report_format === "inc520";
+  const heads = wide
+    ? ["Sl", "Parameter", "Specification", "Tolerance", "Tool", "V1", "V2", "V3", "V4", "V5", "M1", "M2", "M3", "M4", "M5", "Remark", "Status", ""]
+    : incoming
     ? ["Sl", "Parameter", "Specification", "Tolerance", "Tool", "1", "2", "3", "4", "5", "Remark", "Status", ""]
     : ["Sl no", "Parameter Description", "Dim", "Tol", "Instrument Used", "Actual (T/W)", "Actual (F/W)", "Result", "Status", ""];
   const row = $("grid").tHead.rows[0];
@@ -820,6 +825,11 @@ function addBalloon() {
     m3: "",
     m4: "",
     m5: "",
+    m6: "",
+    m7: "",
+    m8: "",
+    m9: "",
+    m10: "",
     tol_text: "",
     m1_confident: true,
     m2_confident: true,

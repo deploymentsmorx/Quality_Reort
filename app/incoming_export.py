@@ -12,9 +12,7 @@ from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-from app.incoming_formats import FORMATS
-
-OBS = ("m1", "m2", "m3", "m4", "m5")
+from app.incoming_formats import FORMATS, observation_keys, observation_labels
 
 
 def _job(job) -> dict:
@@ -33,6 +31,7 @@ def _job(job) -> dict:
         "po_number": getattr(job, "po_number", "") or job.work_order,
         "grn_number": getattr(job, "grn_number", "") or "",
         "sample_size": getattr(job, "sample_size", "") or "",
+        "lot_size": getattr(job, "lot_size", "") or "",
         "inspection_result": getattr(job, "inspection_result", "") or "",
         "prepared_by": getattr(job, "prepared_by", "") or "",
         "approved_by": getattr(job, "approved_by", "") or "",
@@ -54,17 +53,21 @@ def build_incoming_xlsx(job, rows: list[dict]) -> bytes:
 
 def _render(job, rows: list[dict], excel: bool) -> bytes:
     meta = _job(job)
-    spec = FORMATS[meta.get("report_format") or ""]
+    kind = meta.get("report_format") or ""
+    spec = FORMATS[kind]
+    keys = observation_keys(kind)
+    labels = observation_labels(kind)
     ordered = sorted(rows, key=lambda row: int(row.get("sort_index") or 0))
     header = [
         ["Company", spec["company"], "Format", spec["name"]],
         ["Part / Drg No", meta.get("part_number") or spec["part_number"], "PO No.", meta.get("po_number") or ""],
-        ["Rev No.", meta.get("revision") or "", "GRN No.", meta.get("grn_number") or ""],
+        ["Rev No.", meta.get("revision") or "", "Lot size", meta.get("lot_size") or ""],
         ["Part name", meta.get("part_name") or spec["part_name"], "Serial No.", meta.get("serial_number") or ""],
         ["Customer", meta.get("customer") or spec.get("customer") or "", "Date", meta.get("report_date") or ""],
-        ["Supplier", meta.get("supplier_name") or "", "Sample size", meta.get("sample_size") or "100% checked by vendor"],
+        ["Supplier", meta.get("supplier_name") or "", "GRN No.", meta.get("grn_number") or ""],
+        ["Sample size", meta.get("sample_size") or "100% checked by vendor", "Note", spec.get("note") or ""],
     ]
-    table_head = ["Sl", "Parameter", "Specification", "Tolerance", "Measuring tool", "1", "2", "3", "4", "5", "Remark"]
+    table_head = ["Sl", "Parameter", "Specification", "Tolerance", "Measuring tool", *labels, "Remark"]
     body = []
     section = ""
     for row in ordered:
@@ -79,7 +82,7 @@ def _render(job, rows: list[dict], excel: bool) -> bytes:
                 _text(row, "nominal"),
                 _text(row, "tol_text"),
                 _text(row, "instrument"),
-                *[_text(row, key) for key in OBS],
+                *[_text(row, key) for key in keys],
                 _text(row, "sheet_result"),
             ]
         )
@@ -139,7 +142,8 @@ def _pdf(title: str, header: list, table_head: list, body: list, footer: list) -
             data.append([paragraph(line[0], head)] + [""] * (len(table_head) - 1))
         else:
             data.append([paragraph(text, cell) for text in line])
-    widths = [28, 150, 90, 55, 70, 42, 42, 42, 42, 42, 70]
+    obs_n = max(len(table_head) - 6, 1)
+    widths = [26, 120, 78, 46, 48] + [34] * obs_n + [48]
     scale = usable / sum(widths)
     table = Table(data, colWidths=[item * scale for item in widths], repeatRows=1)
     style = [
@@ -150,7 +154,7 @@ def _pdf(title: str, header: list, table_head: list, body: list, footer: list) -
         ("RIGHTPADDING", (0, 0), (-1, -1), 2),
         ("TOPPADDING", (0, 0), (-1, -1), 2),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
-        ("BACKGROUND", (5, 1), (9, -1), colors.HexColor("#FFF8E8")),
+        ("BACKGROUND", (5, 1), (4 + obs_n, -1), colors.HexColor("#FFF8E8")),
     ]
     for index in section_rows:
         style.append(("SPAN", (0, index), (-1, index)))
@@ -210,7 +214,8 @@ def _xlsx(title: str, header: list, table_head: list, body: list, footer: list) 
         sheet.merge_cells(start_row=row_index, start_column=1, end_row=row_index, end_column=width)
         sheet.cell(row_index, 1, "  ".join(part for part in line if part)).font = Font(name="Arial", size=9)
         row_index += 1
-    for index, size in enumerate([8, 36, 28, 14, 16, 12, 12, 12, 12, 12, 16], start=1):
+    sizes = [8, 32, 24, 14, 16] + [11] * max(width - 6, 1) + [14]
+    for index, size in enumerate(sizes, start=1):
         sheet.column_dimensions[get_column_letter(index)].width = size
     sheet.row_dimensions[1].height = 22
     sheet.page_setup.paperSize = sheet.PAPERSIZE_A4

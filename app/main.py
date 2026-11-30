@@ -61,6 +61,7 @@ def ensure_job_columns() -> None:
         "po_number": "VARCHAR(80) DEFAULT ''",
         "grn_number": "VARCHAR(80) DEFAULT ''",
         "sample_size": "VARCHAR(80) DEFAULT ''",
+        "lot_size": "VARCHAR(40) DEFAULT ''",
         "inspection_result": "VARCHAR(80) DEFAULT ''",
         "prepared_by": "VARCHAR(120) DEFAULT ''",
         "approved_by": "VARCHAR(120) DEFAULT ''",
@@ -82,13 +83,22 @@ def ensure_row_columns() -> None:
         "m3": "VARCHAR(40) DEFAULT ''",
         "m4": "VARCHAR(40) DEFAULT ''",
         "m5": "VARCHAR(40) DEFAULT ''",
-        "tol_text": "VARCHAR(40) DEFAULT ''",
+        "m6": "VARCHAR(40) DEFAULT ''",
+        "m7": "VARCHAR(40) DEFAULT ''",
+        "m8": "VARCHAR(40) DEFAULT ''",
+        "m9": "VARCHAR(40) DEFAULT ''",
+        "m10": "VARCHAR(40) DEFAULT ''",
+        "tol_text": "VARCHAR(80) DEFAULT ''",
     }
     missing = {name: column_type for name, column_type in needed.items() if name not in existing}
     if missing:
         with engine.begin() as connection:
             for name, column_type in missing.items():
                 connection.execute(text(f"ALTER TABLE balloon_rows ADD COLUMN {name} {column_type}"))
+    if engine.dialect.name == "postgresql":
+        with engine.begin() as connection:
+            connection.execute(text("ALTER TABLE balloon_rows ALTER COLUMN nominal TYPE VARCHAR(240)"))
+            connection.execute(text("ALTER TABLE balloon_rows ALTER COLUMN tol_text TYPE VARCHAR(80)"))
 
 
 def ensure_tablet_columns() -> None:
@@ -644,6 +654,11 @@ def row_dict(row: BalloonRow | dict, instruments: list[dict]) -> dict:
         "m3": row.m3,
         "m4": row.m4,
         "m5": row.m5,
+        "m6": row.m6,
+        "m7": row.m7,
+        "m8": row.m8,
+        "m9": row.m9,
+        "m10": row.m10,
         "tol_text": row.tol_text,
         "m1_confident": row.m1_confident,
         "m2_confident": row.m2_confident,
@@ -694,6 +709,7 @@ def job_dict(job: Job) -> dict:
         "po_number": job.po_number,
         "grn_number": job.grn_number,
         "sample_size": job.sample_size,
+        "lot_size": job.lot_size,
         "inspection_result": job.inspection_result,
         "prepared_by": job.prepared_by,
         "approved_by": job.approved_by,
@@ -1161,6 +1177,7 @@ def _apply_job(job: Job, body: JobIn) -> None:
         "po_number",
         "grn_number",
         "sample_size",
+        "lot_size",
         "inspection_result",
         "prepared_by",
         "approved_by",
@@ -1216,6 +1233,11 @@ def _apply_row(row: BalloonRow, item: dict, index: int) -> None:
         "m3",
         "m4",
         "m5",
+        "m6",
+        "m7",
+        "m8",
+        "m9",
+        "m10",
         "tol_text",
         "m1_confident",
         "m2_confident",

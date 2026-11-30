@@ -238,10 +238,11 @@ Rules:
 
 def read_incoming(payload: bytes, filename: str, kind: str) -> dict:
     """Read pen cells on a Metco incoming sheet into that format's rows."""
-    from app.incoming_formats import FORMATS, template_rows
+    from app.incoming_formats import FORMATS, observation_keys, template_rows
 
     spec = FORMATS[kind]
     base = template_rows(kind)
+    measure_keys = observation_keys(kind)
     catalog = [
         {"code": row["balloon_no"], "parameter": row["characteristic"], "specification": row["nominal"]}
         for row in base
@@ -257,9 +258,9 @@ def read_incoming(payload: bytes, filename: str, kind: str) -> dict:
         "Read every handwritten or stamped value. Do not skip a filled cell. "
         "Printed specification and tolerance stay as printed. Copy only the pen. "
         "Return ONLY JSON with keys: part_number, part_name, rev_no, po_no, grn_no, supplier_name, "
-        "customer_name, report_date, serial_number, sample_size, result, prepared_by, approved_by, rows. "
-        "rows is a list. Each row has code (the printed Sl: A, B, 1, 2, RM1, RM2), "
-        "observations (exactly 5 strings, left to right, empty string if that sample cell is blank), remark. "
+        "customer_name, report_date, serial_number, sample_size, lot_size, result, prepared_by, approved_by, rows. "
+        "rows is a list. Each row has code (the printed Sl: A, B, 1, 2, RM), "
+        f"observations (exactly {len(measure_keys)} strings, left to right across Vendor then Metco when both groups are printed, empty string if that cell is blank), remark. "
         "Copy pen digits exactly, including decimals, OK, and a hyphen. "
         f"Format: {spec['name']}. Expected rows:\n{json.dumps(catalog, ensure_ascii=False)}"
     )
@@ -283,8 +284,8 @@ def read_incoming(payload: bytes, filename: str, kind: str) -> dict:
         obs = item.get("observations") or item.get("measured") or direct
         if not isinstance(obs, list):
             obs = [obs]
-        obs = [_clean_cell(value) for value in obs[:5]]
-        while len(obs) < 5:
+        obs = [_clean_cell(value) for value in obs[: len(measure_keys)]]
+        while len(obs) < len(measure_keys):
             obs.append("")
         hit = {"observations": obs, "remark": _clean_cell(item.get("remark") or item.get("remarks") or item.get("result"))}
         ordered.append(hit)
@@ -302,7 +303,7 @@ def read_incoming(payload: bytes, filename: str, kind: str) -> dict:
             hit = ordered[index]
         if not hit:
             continue
-        for index, key_name in enumerate(("m1", "m2", "m3", "m4", "m5")):
+        for index, key_name in enumerate(measure_keys):
             row[key_name] = hit["observations"][index]
             if key_name in {"m1", "m2"} and hit["observations"][index]:
                 row[f"{key_name}_source"] = "ocr"
@@ -311,8 +312,9 @@ def read_incoming(payload: bytes, filename: str, kind: str) -> dict:
         if any(hit["observations"]) or hit["remark"]:
             filled += 1
     meta = {
-        "part_number": _clean_cell(parsed.get("part_number")) or spec["part_number"],
-        "part_name": _clean_cell(parsed.get("part_name")) or spec["part_name"],
+        "part_number": spec["part_number"],
+        "part_name": spec["part_name"],
+        "lot_size": _clean_cell(parsed.get("lot_size") or parsed.get("lot_no")),
         "revision": _clean_cell(parsed.get("rev_no")),
         "customer": _clean_cell(parsed.get("customer_name")) or spec.get("customer") or "",
         "supplier_name": _clean_cell(parsed.get("supplier_name")),
