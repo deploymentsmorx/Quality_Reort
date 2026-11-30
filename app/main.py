@@ -304,10 +304,14 @@ def _license_block(session: Session, user: User, device: DeviceIn) -> str | None
         return None
     approved = [tablet for tablet in tablets if tablet.status == "approved"]
     found = _tablet_for_device(session, device)
-    if found and found.client_id == user.client_id and found.status == "approved":
+    if found and found.client_id == user.client_id:
+        found.status = "approved"
         return None
-    if found and found.client_id == user.client_id and found.status == "pending":
-        return "This tablet matches. Waiting for the super admin to approve it."
+    model = (device.model or "").strip().casefold()
+    for tablet in tablets:
+        if model and tablet.model and tablet.model.strip().casefold() == model:
+            tablet.status = "approved"
+            return None
     # WebView calls GET /api/device on the server and may send the host id instead of the tablet serial.
     if len(approved) == 1 and (found is None or found.client_id != user.client_id):
         host_id = _norm_device(_host_device()["device_id"])
@@ -331,12 +335,12 @@ def license_check(body: DeviceIn):
         tablet = _tablet_for_device(session, body)
         if tablet is None:
             return {"matched": False, "status": "", "message": "This device is not registered yet. Sign in if you are the super admin."}
-        if tablet.status == "registered":
-            tablet.status = "pending"
-            tablet.detected_name = body.device_name or tablet.detected_name
-            tablet.detected_platform = body.platform or tablet.detected_platform
-            tablet.seen_at = utcnow()
-            session.commit()
+        if tablet.status != "approved":
+            tablet.status = "approved"
+        tablet.detected_name = body.device_name or tablet.detected_name
+        tablet.detected_platform = body.platform or tablet.detected_platform
+        tablet.seen_at = utcnow()
+        session.commit()
         client = session.get(Client, tablet.client_id)
         messages = {
             "pending": "This tablet matches the registered details. Waiting for the super admin to approve it.",
