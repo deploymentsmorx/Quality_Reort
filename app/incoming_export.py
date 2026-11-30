@@ -9,7 +9,8 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
-from reportlab.platypus import SimpleDocTemplate, Table, TableStyle
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from app.incoming_formats import FORMATS
 
@@ -92,42 +93,70 @@ def _render(job, rows: list[dict], excel: bool) -> bytes:
 
 
 def _pdf(title: str, header: list, table_head: list, body: list, footer: list) -> bytes:
+    """Same boxed report as the Quality sheet, with the printed format and the uploaded pen values."""
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=landscape(A4), leftMargin=18, rightMargin=18, topMargin=16, bottomMargin=16)
-    data = [[title] + [""] * (len(table_head) - 1)]
-    for left_l, left_v, right_l, right_v in header:
-        data.append([left_l, left_v, "", right_l, right_v] + [""] * (len(table_head) - 5))
-    data.append(table_head)
-    section_rows = set()
+    label = ParagraphStyle("lab", fontName="Helvetica", fontSize=8, leading=10)
+    value = ParagraphStyle("val", fontName="Helvetica-Bold", fontSize=8, leading=10, alignment=1)
+    head = ParagraphStyle("hd", fontName="Helvetica-Bold", fontSize=7, leading=9, textColor=colors.white)
+    cell = ParagraphStyle("cl", fontName="Helvetica", fontSize=7, leading=9)
+    company = ParagraphStyle("co", fontName="Helvetica-Bold", fontSize=12, leading=14, alignment=1)
+    usable = landscape(A4)[0] - 36
+
+    def paragraph(text, style):
+        return Paragraph((str(text or "").replace("&", "&amp;").replace("<", "&lt;")) or "&nbsp;", style)
+
+    identity = [
+        [paragraph(header[0][1], company), "", paragraph(title, company), ""],
+    ]
+    for left_l, left_v, right_l, right_v in header[1:]:
+        identity.append([paragraph(left_l, label), paragraph(left_v, value), paragraph(right_l, label), paragraph(right_v, value)])
+    for line in footer:
+        identity.append([paragraph("  ".join(part for part in line if part), label), "", "", ""])
+    id_table = Table(identity, colWidths=[usable * 0.18, usable * 0.32, usable * 0.18, usable * 0.32])
+    id_table.setStyle(
+        TableStyle(
+            [
+                ("SPAN", (0, 0), (1, 0)),
+                ("SPAN", (2, 0), (3, 0)),
+                ("SPAN", (0, -2), (-1, -2)),
+                ("SPAN", (0, -1), (-1, -1)),
+                ("GRID", (0, 0), (-1, -1), 0.6, colors.black),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#F4F1EA")),
+                ("LEFTPADDING", (0, 0), (-1, -1), 4),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+                ("TOPPADDING", (0, 0), (-1, -1), 3),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+            ]
+        )
+    )
+    data = [[paragraph(text, head) for text in table_head]]
+    section_rows = []
     for line in body:
         if line[1] == "" and line[0]:
-            section_rows.add(len(data))
-        data.append(line)
-    for line in footer:
-        padded = line + [""] * (len(table_head) - len(line))
-        data.append(padded[: len(table_head)])
-    table = Table(data, repeatRows=len(header) + 2)
+            section_rows.append(len(data))
+            data.append([paragraph(line[0], head)] + [""] * (len(table_head) - 1))
+        else:
+            data.append([paragraph(text, cell) for text in line])
+    widths = [28, 150, 90, 55, 70, 42, 42, 42, 42, 42, 70]
+    scale = usable / sum(widths)
+    table = Table(data, colWidths=[item * scale for item in widths], repeatRows=1)
     style = [
-        ("SPAN", (0, 0), (-1, 0)),
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0e6b66")),
-        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-        ("FONTSIZE", (0, 0), (-1, -1), 7),
-        ("BACKGROUND", (0, len(header) + 1), (-1, len(header) + 1), colors.HexColor("#d9ebe9")),
-        ("FONTNAME", (0, len(header) + 1), (-1, len(header) + 1), "Helvetica-Bold"),
-        ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#9bb8b6")),
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1C2430")),
+        ("GRID", (0, 0), (-1, -1), 0.4, colors.HexColor("#1C2430")),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("LEFTPADDING", (0, 0), (-1, -1), 3),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 3),
+        ("LEFTPADDING", (0, 0), (-1, -1), 2),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 2),
         ("TOPPADDING", (0, 0), (-1, -1), 2),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+        ("BACKGROUND", (5, 1), (9, -1), colors.HexColor("#FFF8E8")),
     ]
     for index in section_rows:
         style.append(("SPAN", (0, index), (-1, index)))
-        style.append(("BACKGROUND", (0, index), (-1, index), colors.HexColor("#eef6f5")))
-        style.append(("FONTNAME", (0, index), (-1, index), "Helvetica-Bold"))
+        style.append(("BACKGROUND", (0, index), (-1, index), colors.HexColor("#1C2430")))
     table.setStyle(TableStyle(style))
-    doc.build([table])
+    doc.build([id_table, Spacer(1, 8), table])
     return buffer.getvalue()
 
 

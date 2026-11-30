@@ -914,10 +914,12 @@ def _run_incoming_upload(session: Session, job: Job, payload: bytes, filename: s
         if value:
             setattr(job, field, value)
     job.report_format = format_id
-    if not job.part_number:
-        job.part_number = FORMATS[format_id]["part_number"]
-    if not job.part_name:
-        job.part_name = FORMATS[format_id]["part_name"]
+    spec = FORMATS[format_id]
+    job.part_number = job.part_number or spec["part_number"]
+    job.part_name = job.part_name or spec["part_name"]
+    job.customer = job.customer or spec.get("customer") or ""
+    job.company_name = job.company_name or spec.get("company") or ""
+    job.drawing_number = job.drawing_number or spec["part_number"]
     _replace_rows(session, job, read["rows"])
     summary = {
         "matched": len(read["rows"]),

@@ -272,22 +272,34 @@ def read_incoming(payload: bytes, filename: str, kind: str) -> dict:
     message = _create(client, model, content)
     parsed = _parse_json(_message_text(message))
     by_code = {}
+    ordered = []
     for item in parsed.get("rows") or []:
         if not isinstance(item, dict):
             continue
         code = _clean_cell(item.get("code") or item.get("sno") or item.get("balloon_no")).upper()
-        if code.startswith("RM") is False and code.isdigit():
-            code = str(int(code))
-        obs = item.get("observations") or item.get("measured") or []
+        if code and not code.startswith("RM") and code.split()[0].isdigit():
+            code = str(int(code.split()[0]))
+        direct = [item.get("m1"), item.get("m2"), item.get("m3"), item.get("m4"), item.get("m5")]
+        obs = item.get("observations") or item.get("measured") or direct
         if not isinstance(obs, list):
             obs = [obs]
         obs = [_clean_cell(value) for value in obs[:5]]
         while len(obs) < 5:
             obs.append("")
-        by_code[code] = {"observations": obs, "remark": _clean_cell(item.get("remark") or item.get("remarks"))}
+        hit = {"observations": obs, "remark": _clean_cell(item.get("remark") or item.get("remarks") or item.get("result"))}
+        ordered.append(hit)
+        if code:
+            by_code[code] = hit
+        parameter = _clean_cell(item.get("parameter") or item.get("characteristic")).upper()
+        if parameter:
+            by_code[parameter] = hit
+    coded = sum(1 for row in base if str(row["balloon_no"]).upper() in by_code)
+    use_order = coded < max(3, len(base) // 5) and len(ordered) >= max(3, len(base) // 2)
     filled = 0
-    for row in base:
-        hit = by_code.get(str(row["balloon_no"]).upper())
+    for index, row in enumerate(base):
+        hit = by_code.get(str(row["balloon_no"]).upper()) or by_code.get(str(row["characteristic"]).upper())
+        if hit is None and use_order and index < len(ordered):
+            hit = ordered[index]
         if not hit:
             continue
         for index, key_name in enumerate(("m1", "m2", "m3", "m4", "m5")):

@@ -697,6 +697,7 @@ async function submitUpload(event) {
     fillLists();
     fillJobForm();
     showWork(true);
+    applyFormatChrome();
     refreshFilters();
     renderSummary(payload.summary);
     await loadJobs();
