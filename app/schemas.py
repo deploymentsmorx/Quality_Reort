@@ -28,6 +28,13 @@ class JobIn(BaseModel):
     supplier_name: str = ""
     authorized_signatory: str = ""
     doc_number: str = ""
+    report_format: str = ""
+    po_number: str = ""
+    grn_number: str = ""
+    sample_size: str = ""
+    inspection_result: str = ""
+    prepared_by: str = ""
+    approved_by: str = ""
 
     @field_validator(
         "job_number",
@@ -47,6 +54,13 @@ class JobIn(BaseModel):
         "supplier_name",
         "authorized_signatory",
         "doc_number",
+        "report_format",
+        "po_number",
+        "grn_number",
+        "sample_size",
+        "inspection_result",
+        "prepared_by",
+        "approved_by",
         mode="before",
     )
     @classmethod
@@ -69,6 +83,10 @@ class RowIn(BaseModel):
     instrument_id: str = ""
     m1: str = ""
     m2: str = ""
+    m3: str = ""
+    m4: str = ""
+    m5: str = ""
+    tol_text: str = ""
     m1_confident: bool = True
     m2_confident: bool = True
     m1_source: str = "manual"
@@ -87,6 +105,10 @@ class RowIn(BaseModel):
         "instrument_id",
         "m1",
         "m2",
+        "m3",
+        "m4",
+        "m5",
+        "tol_text",
         "m1_source",
         "m2_source",
         "sheet_result",

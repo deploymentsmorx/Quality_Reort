@@ -236,6 +236,87 @@ Rules:
 """
 
 
+def read_incoming(payload: bytes, filename: str, kind: str) -> dict:
+    """Read pen cells on a Metco incoming sheet into that format's rows."""
+    from app.incoming_formats import FORMATS, template_rows
+
+    spec = FORMATS[kind]
+    base = template_rows(kind)
+    catalog = [
+        {"code": row["balloon_no"], "parameter": row["characteristic"], "specification": row["nominal"]}
+        for row in base
+    ]
+    key, model, _source = anthropic_config()
+    if not key:
+        raise ValueError("Anthropic API key is not set. Super admin can add it in Settings.")
+    from anthropic import Anthropic
+
+    images = load_images(payload, filename)[:4]
+    prompt = (
+        "This is a photographed INCOMING INSPECTION REPORT. It may be rotated. "
+        "Read every handwritten or stamped value. Do not skip a filled cell. "
+        "Printed specification and tolerance stay as printed. Copy only the pen. "
+        "Return ONLY JSON with keys: part_number, part_name, rev_no, po_no, grn_no, supplier_name, "
+        "customer_name, report_date, serial_number, sample_size, result, prepared_by, approved_by, rows. "
+        "rows is a list. Each row has code (the printed Sl: A, B, 1, 2, RM1, RM2), "
+        "observations (exactly 5 strings, left to right, empty string if that sample cell is blank), remark. "
+        "Copy pen digits exactly, including decimals, OK, and a hyphen. "
+        f"Format: {spec['name']}. Expected rows:\n{json.dumps(catalog, ensure_ascii=False)}"
+    )
+    content: list[dict] = [{"type": "text", "text": prompt}]
+    for image in images:
+        content.append(
+            {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": _jpeg_b64(image)}}
+        )
+    client = Anthropic(api_key=key)
+    message = _create(client, model, content)
+    parsed = _parse_json(_message_text(message))
+    by_code = {}
+    for item in parsed.get("rows") or []:
+        if not isinstance(item, dict):
+            continue
+        code = _clean_cell(item.get("code") or item.get("sno") or item.get("balloon_no")).upper()
+        if code.startswith("RM") is False and code.isdigit():
+            code = str(int(code))
+        obs = item.get("observations") or item.get("measured") or []
+        if not isinstance(obs, list):
+            obs = [obs]
+        obs = [_clean_cell(value) for value in obs[:5]]
+        while len(obs) < 5:
+            obs.append("")
+        by_code[code] = {"observations": obs, "remark": _clean_cell(item.get("remark") or item.get("remarks"))}
+    filled = 0
+    for row in base:
+        hit = by_code.get(str(row["balloon_no"]).upper())
+        if not hit:
+            continue
+        for index, key_name in enumerate(("m1", "m2", "m3", "m4", "m5")):
+            row[key_name] = hit["observations"][index]
+            if key_name in {"m1", "m2"} and hit["observations"][index]:
+                row[f"{key_name}_source"] = "ocr"
+                row[f"{key_name}_confident"] = True
+        row["sheet_result"] = hit["remark"]
+        if any(hit["observations"]) or hit["remark"]:
+            filled += 1
+    meta = {
+        "part_number": _clean_cell(parsed.get("part_number")) or spec["part_number"],
+        "part_name": _clean_cell(parsed.get("part_name")) or spec["part_name"],
+        "revision": _clean_cell(parsed.get("rev_no")),
+        "customer": _clean_cell(parsed.get("customer_name")) or spec.get("customer") or "",
+        "supplier_name": _clean_cell(parsed.get("supplier_name")),
+        "report_date": _clean_cell(parsed.get("report_date")),
+        "serial_number": _clean_cell(parsed.get("serial_number")),
+        "po_number": _clean_cell(parsed.get("po_no")),
+        "grn_number": _clean_cell(parsed.get("grn_no")),
+        "sample_size": _clean_cell(parsed.get("sample_size")),
+        "inspection_result": _clean_cell(parsed.get("result")),
+        "prepared_by": _clean_cell(parsed.get("prepared_by")),
+        "approved_by": _clean_cell(parsed.get("approved_by")),
+        "report_format": kind,
+    }
+    return {"rows": base, "meta": meta, "filled": filled, "pages": len(images)}
+
+
 def read_document(payload: bytes, filename: str, job_rows: list[dict], purpose: str) -> dict:
     images = load_images(payload, filename)
     warnings: list[str] = []

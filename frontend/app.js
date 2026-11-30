@@ -220,16 +220,20 @@ function renderGrid() {
     const tr = document.createElement("tr");
     tr.dataset.key = row._key;
     tr.className = `result-${row.result}`;
-    tr.append(
+    const cells = [
       field(row, "balloon_no", "balloon"),
       field(row, "characteristic", "char"),
       field(row, "nominal", "nominal"),
       field(row, "tol", "tol"),
       field(row, "instrument", "instrument", "instrumentNames"),
-      field(row, "m1", "measure"),
-      field(row, "m2", "measure"),
-      field(row, "sheet_result", "sheet-result"),
-    );
+    ];
+    if (isIncoming()) {
+      cells.push(field(row, "m1", "measure"), field(row, "m2", "measure"), field(row, "m3", "measure"), field(row, "m4", "measure"), field(row, "m5", "measure"));
+    } else {
+      cells.push(field(row, "m1", "measure"), field(row, "m2", "measure"));
+    }
+    cells.push(field(row, "sheet_result", "sheet-result"));
+    tr.append(...cells);
     const result = document.createElement("td");
     result.className = "status";
     tr.append(result);
@@ -254,6 +258,7 @@ function renderGrid() {
 }
 
 function formatTol(row) {
+  if (row.tol_text) return row.tol_text;
   const plus = parseTol(row.tol_plus);
   const minus = parseTol(row.tol_minus);
   if (plus == null && minus == null) return "-";
@@ -263,6 +268,7 @@ function formatTol(row) {
 
 function applyTol(row, value) {
   const text = value.trim();
+  row.tol_text = text && text !== "-" ? text : "";
   if (!text || text === "-" || text === "—" || text === "–") {
     row.tol_plus = null;
     row.tol_minus = null;
@@ -312,10 +318,34 @@ function fillJobForm() {
 function readJobForm() {
   const form = $("jobForm");
   const job = { ...state.job };
-  ["job_number", "part_name", "drawing_number", "customer", "report_date", "company_name", "serial_number", "doc_number"].forEach((key) => {
+  ["job_number", "part_name", "drawing_number", "customer", "report_date", "company_name", "serial_number", "doc_number", "po_number", "grn_number", "sample_size", "inspection_result", "prepared_by", "approved_by"].forEach((key) => {
     if (form.elements[key]) job[key] = form.elements[key].value.trim();
   });
+  job.report_format = $("reportFormat").value;
   return job;
+}
+
+function isIncoming() {
+  return String(state.job?.report_format || "").startsWith("inc");
+}
+
+function applyFormatChrome() {
+  const incoming = isIncoming();
+  $("incomingHead").hidden = !incoming;
+  $("reportFormat").value = state.job?.report_format || "";
+  const title = $("reportFormat").selectedOptions[0]?.textContent || "CTQ Inspection report";
+  const fixed = document.querySelector(".ctq-fixed");
+  if (fixed) fixed.textContent = incoming ? title : "CTQ Inspection report";
+  const heads = incoming
+    ? ["Sl", "Parameter", "Specification", "Tolerance", "Tool", "1", "2", "3", "4", "5", "Remark", "Status", ""]
+    : ["Sl no", "Parameter Description", "Dim", "Tol", "Instrument Used", "Actual (T/W)", "Actual (F/W)", "Result", "Status", ""];
+  const row = $("grid").tHead.rows[0];
+  row.replaceChildren();
+  heads.forEach((text) => {
+    const cell = document.createElement("th");
+    cell.textContent = text;
+    row.append(cell);
+  });
 }
 
 function showWork(hasJob) {
@@ -359,6 +389,7 @@ async function openJob(id) {
   fillLists();
   fillJobForm();
   showWork(true);
+  applyFormatChrome();
   refreshFilters();
   await loadJobs();
 }
@@ -464,6 +495,10 @@ function exportDownloadParams() {
   return new URLSearchParams({ scope: "job" });
 }
 
+function deviceBridge() {
+  return window.IEDevice || window.Android || window.IEAndroid || window.SmorxDevice || null;
+}
+
 function downloadNeedsDirectOpen() {
   const ua = navigator.userAgent || "";
   return /Android/i.test(ua) || /iPhone|iPad|iPod/i.test(ua) || /\bwv\b/i.test(ua);
@@ -483,7 +518,7 @@ function exportLinkPayload(kind, params) {
 }
 
 function offerTabletDownload(tokenUrl, filename) {
-  const bridge = window.Android || window.IEAndroid || window.SmorxDevice;
+  const bridge = deviceBridge();
   if (bridge && typeof bridge.downloadUrl === "function") {
     bridge.downloadUrl(tokenUrl);
     toast("Download started…");
@@ -512,7 +547,7 @@ function filenameFromDisposition(header, fallback) {
 }
 
 async function deliverExportBlob(blob, filename) {
-  const bridge = window.Android || window.IEAndroid || window.SmorxDevice;
+  const bridge = deviceBridge();
   const type =
     blob.type ||
     (filename.endsWith(".pdf")
@@ -570,7 +605,7 @@ function saveExportFromTap() {
   const job = state.downloadExport;
   const url = job?.tokenUrl || job?.fullUrl || job?.path;
   if (!url) return;
-  const bridge = window.Android || window.IEAndroid || window.SmorxDevice;
+  const bridge = deviceBridge();
   if (bridge && typeof bridge.downloadUrl === "function") {
     bridge.downloadUrl(url);
     toast("Download started…");
@@ -625,8 +660,10 @@ async function download(path, fallback) {
 function openUpload(purpose, target) {
   state.uploadPurpose = purpose;
   state.uploadTarget = target;
-  $("uploadTitle").textContent = purpose === "filled" ? "Upload filled report" : "Upload inspection report";
-  $("uploadHint").textContent = purpose === "plan"
+  $("uploadTitle").textContent = purpose === "incoming" ? "Upload filled incoming sheet" : purpose === "filled" ? "Upload filled report" : "Upload inspection report";
+  $("uploadHint").textContent = purpose === "incoming"
+    ? "Upload the pen-filled sheet for the format you selected. Every written observation, PO, GRN, date, result, and signature is read into that format."
+    : purpose === "plan"
     ? "Read the printed Sl no, Dim, Tol, and Instrument. Leave Actual (T/W) and Actual (F/W) blank."
     : "Photograph the filled table. Printed Sl numbers usually read. Neat block digits often read. Cursive pen stays blank for you to type.";
   $("uploadFile").value = "";
@@ -645,6 +682,7 @@ async function submitUpload(event) {
   body.append("file", file);
   body.append("purpose", state.uploadPurpose);
   body.append("replace", $("replaceValues").checked ? "true" : "false");
+  if (state.uploadPurpose === "incoming") body.append("format_id", $("reportFormat").value);
   const endpoint = state.uploadTarget === "new" || !state.job ? "/api/upload" : `/api/jobs/${state.job.id}/upload`;
   $("uploadSubmit").disabled = true;
   $("uploadSubmit").textContent = "Reading…";
@@ -778,6 +816,10 @@ function addBalloon() {
     instrument_id: "",
     m1: "",
     m2: "",
+    m3: "",
+    m4: "",
+    m5: "",
+    tol_text: "",
     m1_confident: true,
     m2_confident: true,
     m1_source: "manual",
@@ -820,8 +862,25 @@ function wire() {
   $("addRowBtn").addEventListener("click", addBalloon);
   $("pageFilter").addEventListener("change", () => renderGrid());
   $("areaFilter").addEventListener("change", () => renderGrid());
-  $("blankBtn").addEventListener("click", () => download("blank.pdf", "report.pdf").catch((error) => toast(error.message)));
-  $("xlsxBtn").addEventListener("click", () => download("export.xlsx", "inspection.xlsx").catch((error) => toast(error.message)));
+  $("blankBtn").addEventListener("click", () => {
+    const incoming = isIncoming();
+    const name = incoming ? `${$("reportFormat").selectedOptions[0].textContent}.pdf` : "report.pdf";
+    download(incoming ? "incoming.pdf" : "blank.pdf", name).catch((error) => toast(error.message));
+  });
+  $("xlsxBtn").addEventListener("click", () => {
+    const incoming = isIncoming();
+    const name = incoming ? `${$("reportFormat").selectedOptions[0].textContent}.xlsx` : "inspection.xlsx";
+    download(incoming ? "incoming.xlsx" : "export.xlsx", name).catch((error) => toast(error.message));
+  });
+  $("formatUploadBtn").addEventListener("click", () => {
+    if (!$("reportFormat").value) {
+      toast("Choose 935738, 520-004-110, or 71063917032, then upload the pen-filled sheet.");
+      return;
+    }
+    openUpload("incoming", "current");
+  });
+  $("reportFormat").addEventListener("change", () => chooseFormat($("reportFormat").value).catch((error) => toast(error.message)));
+  loadFormatOptions().catch(() => {});
   $("uploadNewBtn").addEventListener("click", () => openUpload("report", "new"));
   $("uploadCancel").addEventListener("click", () => $("uploadDialog").close());
   $("downloadClose").addEventListener("click", () => $("downloadDialog").close());
@@ -912,10 +971,11 @@ function wire() {
 
 function nativeDeviceFromApk() {
   try {
-    const bridge = window.Android || window.IEAndroid || window.SmorxDevice;
+    const bridge = deviceBridge();
     if (!bridge) return null;
-    if (typeof bridge.getDeviceInfo === "function") {
-      const raw = bridge.getDeviceInfo();
+    const infoFn = bridge.getDeviceInfo || bridge.info || bridge.getDevice;
+    if (typeof infoFn === "function") {
+      const raw = infoFn.call(bridge);
       return typeof raw === "string" ? JSON.parse(raw) : raw;
     }
     const serial = typeof bridge.getSerial === "function" ? bridge.getSerial() : "";
@@ -958,6 +1018,40 @@ function showLogin() {
   detectDevice();
 }
 
+async function loadFormatOptions() {
+  const formats = await api("/api/report-formats");
+  const select = $("reportFormat");
+  const current = state.job?.report_format || select.value;
+  select.replaceChildren(new Option("CTQ inspection report", ""));
+  formats.forEach((item) => select.append(new Option(item.name, item.id)));
+  select.value = [...select.options].some((option) => option.value === current) ? current : "";
+}
+
+async function chooseFormat(id) {
+  if (!state.job) {
+    toast("Open a job first.");
+    $("reportFormat").value = "";
+    return;
+  }
+  state.job.report_format = id;
+  state.dirty = true;
+  if (!id) {
+    applyFormatChrome();
+    renderGrid();
+    return;
+  }
+  const formats = await api("/api/report-formats");
+  const spec = formats.find((item) => item.id === id);
+  if (!spec) return;
+  state.rows = spec.rows.map((row) => ({ ...row, id: null, _key: `new-${crypto.randomUUID()}` }));
+  state.job.part_number = spec.part_number;
+  state.job.part_name = spec.part_name;
+  fillJobForm();
+  applyFormatChrome();
+  refreshFilters();
+  toast(`${spec.name} loaded. Upload the pen-filled sheet to fill it.`);
+}
+
 function showApp(user) {
   state.user = user;
   $("loginScreen").hidden = true;
@@ -967,6 +1061,7 @@ function showApp(user) {
   $("clientsBtn").hidden = user.role !== "super_admin";
   $("settingsBtn").hidden = user.role !== "super_admin";
   $("usersBtn").hidden = user.role !== "client_admin";
+  loadFormatOptions().catch(() => {});
 }
 
 async function boot() {

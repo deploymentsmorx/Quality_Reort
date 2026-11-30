@@ -83,6 +83,20 @@
             <input name="serial_number" aria-label="Sl no" />
           </div>
           <label class="ctq-reportno">Report no <input name="job_number" required /></label>
+          <div id="incomingHead" class="ctq-grid" hidden>
+            <span>PO No. :</span>
+            <input name="po_number" aria-label="PO No" />
+            <span>GRN No. :</span>
+            <input name="grn_number" aria-label="GRN No" />
+            <span>Sample size :</span>
+            <input name="sample_size" aria-label="Sample size" />
+            <span>Result :</span>
+            <input name="inspection_result" aria-label="Result" />
+            <span>Prepared by :</span>
+            <input name="prepared_by" aria-label="Prepared by" />
+            <span>Approved by :</span>
+            <input name="approved_by" aria-label="Approved by" />
+          </div>
         </form>
 
         <div class="toolbar">
@@ -106,6 +120,12 @@
         </div>
 
         <div class="toolbar second">
+          <label>Format
+            <select id="reportFormat">
+              <option value="">CTQ inspection report</option>
+            </select>
+          </label>
+          <button type="button" id="formatUploadBtn">Upload filled sheet</button>
           <button type="button" id="blankBtn" class="solid">Download PDF</button>
           <button type="button" id="xlsxBtn" class="solid">Download Excel</button>
           <button type="button" id="deleteJobBtn" class="quiet">Delete job</button>
@@ -281,6 +301,6 @@
 
   <div id="toast" role="status"></div>
   </div>
-  <script src="/static/app.js?v=27"></script>
+  <script src="/static/app.js?v=29"></script>
 </body>
 </html>

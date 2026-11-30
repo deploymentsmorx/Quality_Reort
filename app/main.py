@@ -18,12 +18,15 @@ from app.auth import PRESET_ROLES, aware, hash_password, role_label, session_exp
 from app.checks import evaluate
 from app.database import DATA, database_info, database_url, make_engine, session_factory
 from app.exports import build_csv, build_pdf, build_xlsx, filter_rows
+from app.incoming_export import build_incoming_pdf, build_incoming_xlsx
+from app.incoming_formats import FORMATS, template_rows
 from app.models import AuthSession, BalloonRow, Base, Client, Instrument, Job, Tablet, Upload, User, utcnow
 from app.ocr_pipeline import (
     anthropic_config,
     apply_extraction,
     load_settings,
     read_document,
+    read_incoming,
     save_settings,
 )
 from app.schemas import ClientIn, DeviceIn, ExportLinkIn, InstrumentIn, JobIn, LoginIn, RowIn, SaveIn, SettingsIn, TabletIn, UserIn
@@ -54,6 +57,13 @@ def ensure_job_columns() -> None:
         "supplier_name": "VARCHAR(160) DEFAULT ''",
         "authorized_signatory": "VARCHAR(160) DEFAULT ''",
         "doc_number": "VARCHAR(80) DEFAULT ''",
+        "report_format": "VARCHAR(40) DEFAULT ''",
+        "po_number": "VARCHAR(80) DEFAULT ''",
+        "grn_number": "VARCHAR(80) DEFAULT ''",
+        "sample_size": "VARCHAR(80) DEFAULT ''",
+        "inspection_result": "VARCHAR(80) DEFAULT ''",
+        "prepared_by": "VARCHAR(120) DEFAULT ''",
+        "approved_by": "VARCHAR(120) DEFAULT ''",
         "client_id": "INTEGER",
     }
     with engine.begin() as connection:
@@ -67,9 +77,18 @@ def ensure_row_columns() -> None:
     if "balloon_rows" not in inspector.get_table_names():
         return
     existing = {column["name"] for column in inspector.get_columns("balloon_rows")}
-    if "sheet_result" not in existing:
+    needed = {
+        "sheet_result": "VARCHAR(80) DEFAULT ''",
+        "m3": "VARCHAR(40) DEFAULT ''",
+        "m4": "VARCHAR(40) DEFAULT ''",
+        "m5": "VARCHAR(40) DEFAULT ''",
+        "tol_text": "VARCHAR(40) DEFAULT ''",
+    }
+    missing = {name: column_type for name, column_type in needed.items() if name not in existing}
+    if missing:
         with engine.begin() as connection:
-            connection.execute(text("ALTER TABLE balloon_rows ADD COLUMN sheet_result VARCHAR(80) DEFAULT ''"))
+            for name, column_type in missing.items():
+                connection.execute(text(f"ALTER TABLE balloon_rows ADD COLUMN {name} {column_type}"))
 
 
 def ensure_tablet_columns() -> None:
@@ -93,7 +112,7 @@ app.mount("/static", StaticFiles(directory=FRONTEND), name="static")
 
 _actor: ContextVar[dict | None] = ContextVar("actor", default=None)
 PUBLIC_API = {"/api/login", "/api/logout", "/api/device", "/api/license/check"}
-EXPORT_KINDS = {"blank.pdf", "export.xlsx", "export.pdf", "export.csv"}
+EXPORT_KINDS = {"blank.pdf", "export.xlsx", "export.pdf", "export.csv", "incoming.pdf", "incoming.xlsx"}
 EXPORT_LINK_TTL = 600
 _export_links: dict[str, dict] = {}
 
@@ -622,6 +641,10 @@ def row_dict(row: BalloonRow | dict, instruments: list[dict]) -> dict:
         "instrument_id": row.instrument_id,
         "m1": row.m1,
         "m2": row.m2,
+        "m3": row.m3,
+        "m4": row.m4,
+        "m5": row.m5,
+        "tol_text": row.tol_text,
         "m1_confident": row.m1_confident,
         "m2_confident": row.m2_confident,
         "m1_source": row.m1_source,
@@ -667,6 +690,13 @@ def job_dict(job: Job) -> dict:
         "supplier_name": job.supplier_name,
         "authorized_signatory": job.authorized_signatory,
         "doc_number": job.doc_number,
+        "report_format": job.report_format,
+        "po_number": job.po_number,
+        "grn_number": job.grn_number,
+        "sample_size": job.sample_size,
+        "inspection_result": job.inspection_result,
+        "prepared_by": job.prepared_by,
+        "approved_by": job.approved_by,
         "updated_at": job.updated_at.isoformat() if job.updated_at else None,
     }
 
@@ -801,11 +831,12 @@ async def upload_to_job(
     file: UploadFile = File(...),
     purpose: str = Form("report"),
     replace: str = Form("false"),
+    format_id: str = Form(""),
 ):
     payload = await _read_upload(file)
     with db_session() as session:
         job = load_job(session, job_id)
-        return _run_upload(session, job, payload, file.filename or "upload", purpose, _flag(replace))
+        return _run_upload(session, job, payload, file.filename or "upload", purpose, _flag(replace), format_id)
 
 
 @app.post("/api/upload")
@@ -813,6 +844,7 @@ async def upload_new_job(
     file: UploadFile = File(...),
     purpose: str = Form("report"),
     replace: str = Form("false"),
+    format_id: str = Form(""),
 ):
     payload = await _read_upload(file)
     with db_session() as session:
@@ -820,10 +852,20 @@ async def upload_new_job(
         job = Job(job_number=number, part_name=Path(file.filename or "").stem, client_id=actor()["client_id"])
         session.add(job)
         session.flush()
-        return _run_upload(session, job, payload, file.filename or "upload", purpose, _flag(replace))
+        return _run_upload(session, job, payload, file.filename or "upload", purpose, _flag(replace), format_id)
 
 
-def _run_upload(session: Session, job: Job, payload: bytes, filename: str, purpose: str, replace: bool):
+def _run_upload(
+    session: Session,
+    job: Job,
+    payload: bytes,
+    filename: str,
+    purpose: str,
+    replace: bool,
+    format_id: str = "",
+):
+    if purpose == "incoming" or format_id.strip() in FORMATS:
+        return _run_incoming_upload(session, job, payload, filename, format_id.strip() or job.report_format)
     if purpose not in {"report", "filled", "plan"}:
         raise HTTPException(status_code=400, detail="Unknown upload purpose.")
     instruments = instrument_list(session)
@@ -861,6 +903,59 @@ def _run_upload(session: Session, job: Job, payload: bytes, filename: str, purpo
     }
 
 
+def _run_incoming_upload(session: Session, job: Job, payload: bytes, filename: str, format_id: str):
+    if format_id not in FORMATS:
+        raise HTTPException(status_code=400, detail="Select one of the incoming formats, then upload the pen-filled sheet.")
+    try:
+        read = read_incoming(payload, filename, format_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    for field, value in read["meta"].items():
+        if value:
+            setattr(job, field, value)
+    job.report_format = format_id
+    if not job.part_number:
+        job.part_number = FORMATS[format_id]["part_number"]
+    if not job.part_name:
+        job.part_name = FORMATS[format_id]["part_name"]
+    _replace_rows(session, job, read["rows"])
+    summary = {
+        "matched": len(read["rows"]),
+        "created_rows": len(read["rows"]),
+        "filled_cells": read["filled"],
+        "left_blank": [],
+        "conflicts_kept": [],
+        "warnings": [],
+        "pages": read["pages"],
+        "format_name": FORMATS[format_id]["name"],
+    }
+    stored = _store_upload(job, filename, payload)
+    session.add(
+        Upload(
+            job_id=job.id,
+            filename=Path(filename).name,
+            purpose="incoming",
+            stored_path=str(stored),
+            summary=summary,
+        )
+    )
+    job.updated_at = utcnow()
+    session.commit()
+    session.refresh(job)
+    instruments = instrument_list(session)
+    rows = [row_dict(row, instruments) for row in job.rows]
+    summary.update(_count_lists(rows))
+    return {"job": job_dict(job), "rows": rows, "summary": summary}
+
+
+@app.get("/api/report-formats")
+def list_report_formats():
+    return [
+        {"id": key, "name": spec["name"], "part_number": spec["part_number"], "part_name": spec["part_name"], "rows": template_rows(key)}
+        for key, spec in FORMATS.items()
+    ]
+
+
 @app.get("/api/uploads/{upload_id}/file")
 def download_upload(upload_id: int):
     with db_session() as session:
@@ -895,6 +990,14 @@ def _export_response(kind: str, job_id: int, scope: str, page: int | None, work_
             media_type="application/pdf",
             headers={"Content-Disposition": f'attachment; filename="{stem}-inspection.pdf"'},
         )
+    if kind in {"incoming.pdf", "incoming.xlsx"}:
+        if job.get("report_format") not in FORMATS:
+            raise HTTPException(status_code=400, detail="Select an incoming format on this job first.")
+        content = build_incoming_pdf(job, rows) if kind == "incoming.pdf" else build_incoming_xlsx(job, rows)
+        ext = "pdf" if kind == "incoming.pdf" else "xlsx"
+        media = "application/pdf" if ext == "pdf" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        safe = FORMATS[job["report_format"]]["name"].replace(" ", "_")
+        return Response(content, media_type=media, headers={"Content-Disposition": f'attachment; filename="{safe}.{ext}"'})
     if kind == "blank.pdf":
         content = build_pdf(job, rows, instruments, blank_measurements=False, seal_path=_job_seal(job_id))
         return Response(
@@ -930,6 +1033,8 @@ def create_export_link(job_id: int, body: ExportLinkIn):
         "blank.pdf": "report.pdf",
         "export.xlsx": "inspection.xlsx",
         "export.csv": "inspection.csv",
+        "incoming.pdf": "incoming.pdf",
+        "incoming.xlsx": "incoming.xlsx",
     }
     return {"path": f"/api/export/{token}/{names[body.kind]}", "expires_in": EXPORT_LINK_TTL}
 
@@ -1050,6 +1155,13 @@ def _apply_job(job: Job, body: JobIn) -> None:
         "supplier_name",
         "authorized_signatory",
         "doc_number",
+        "report_format",
+        "po_number",
+        "grn_number",
+        "sample_size",
+        "inspection_result",
+        "prepared_by",
+        "approved_by",
     ):
         setattr(job, field, getattr(body, field))
 
@@ -1099,6 +1211,10 @@ def _apply_row(row: BalloonRow, item: dict, index: int) -> None:
         "instrument_id",
         "m1",
         "m2",
+        "m3",
+        "m4",
+        "m5",
+        "tol_text",
         "m1_confident",
         "m2_confident",
         "m1_source",
