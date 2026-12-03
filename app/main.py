@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, inspect, select, text
 from sqlalchemy.orm import Session
 
-from app.auth import PRESET_ROLES, aware, hash_password, role_label, session_expiry, verify_password
+from app.auth import PRESET_ROLES, aware, hash_password, header_label, role_label, session_expiry, verify_password
 from app.checks import evaluate
 from app.database import DATA, database_info, database_url, make_engine, session_factory
 from app.exports import build_csv, build_pdf, build_xlsx, filter_rows
@@ -155,8 +155,9 @@ def _public_user(user: User, client_name: str = "") -> dict:
         "display_name": user.display_name or user.username,
         "role": user.role,
         "role_label": role_label(user.role),
+        "header_label": header_label(user.username, user.display_name or "", user.role),
         "client_id": user.client_id,
-        "client_name": client_name,
+        "client_name": client_name if user.role == "super_admin" else "",
     }
 
 

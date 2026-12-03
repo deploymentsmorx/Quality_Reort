@@ -39,6 +39,19 @@ def role_label(role: str) -> str:
     return ROLE_LABELS.get(role, role)
 
 
+def header_label(username: str, display_name: str, role: str) -> str:
+    """Top bar text: never show a personal login name when the account is the client admin."""
+    if role == "super_admin":
+        return role_label(role)
+    if role == "client_admin":
+        return "Admin"
+    user_key = (username or "").strip().lower()
+    name_key = (display_name or "").strip().lower()
+    if user_key == "mordhwaj" or name_key == "mordhwaj":
+        return "Admin"
+    return role_label(role) or display_name or username
+
+
 def session_expiry() -> datetime:
     return datetime.now(timezone.utc) + timedelta(days=SESSION_DAYS)
 

@@ -811,9 +811,13 @@ function renderPills() {
 }
 
 function whoLabel(user) {
+  if (user.header_label) return user.header_label;
   if (user.role === "client_admin") return "Admin";
   if (user.role === "super_admin") return user.role_label || "Super admin";
-  return user.role_label || user.display_name || user.username;
+  const u = (user.username || "").toLowerCase();
+  const d = (user.display_name || "").toLowerCase();
+  if (u === "mordhwaj" || d === "mordhwaj") return "Admin";
+  return user.role_label || "Admin";
 }
 
 function makePill(text, good) {
