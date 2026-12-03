@@ -10,7 +10,7 @@ from openpyxl.utils import get_column_letter
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import ParagraphStyle
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from app.incoming_formats import FORMATS, observation_keys, observation_labels
 
@@ -37,6 +37,7 @@ def _job(job) -> dict:
         "approved_by": getattr(job, "approved_by", "") or "",
         "report_format": getattr(job, "report_format", "") or "",
         "company_name": getattr(job, "company_name", "") or "",
+        "job_number": getattr(job, "job_number", "") or "",
     }
 
 
@@ -59,6 +60,8 @@ def _render(job, rows: list[dict], excel: bool) -> bytes:
     keys = observation_keys(kind)
     labels = observation_labels(kind)
     ordered = sorted(rows, key=lambda row: int(row.get("sort_index") or 0))
+    if kind == "tata_mechanical":
+        return _render_tata(meta, spec, ordered, keys, excel)
     form_line = " ".join(part for part in (spec.get("form_no"), spec.get("form_rev"), spec.get("form_date")) if part)
     company_line = (meta.get("company_name") or spec.get("company") or "").strip()
     report_title = (spec.get("title") or "INSPECTION REPORT").strip()
@@ -72,7 +75,8 @@ def _render(job, rows: list[dict], excel: bool) -> bytes:
     ]
     family = spec.get("family") or "incoming"
     if family == "mechanical":
-        table_head = ["Sr", "Parameters", "Specification", "Zone", "Tol.", "Instrument", *labels, "Remarks"]
+        inst_col = ["Inst. ID No"] if spec.get("format") == "tata" else []
+        table_head = ["Sr", "Parameters", "Specification", "Zone", "Tol.", "Instrument/ Jig/Fixture", *inst_col, *labels, "Remarks"]
     elif family == "tmx":
         table_head = ["Sl no", "Parameter Description", "Dim", "Tol", "Instrument Used", *labels, "Result", "Remarks"]
     else:
@@ -92,9 +96,11 @@ def _render(job, rows: list[dict], excel: bool) -> bytes:
                 _text(row, "unit"),
                 _text(row, "tol_text"),
                 _text(row, "instrument"),
-                *[_text(row, key) for key in keys],
-                _text(row, "sheet_result"),
             ]
+            if spec.get("format") == "tata":
+                line.append(_text(row, "instrument_id"))
+            line.extend([_text(row, key) for key in keys])
+            line.append(_text(row, "sheet_result"))
         elif family == "tmx":
             line = [
                 _text(row, "balloon_no"),
@@ -141,9 +147,10 @@ def _pdf(report_title: str, company: str, form_line: str, header: list, table_he
     def paragraph(text, style):
         return Paragraph((str(text or "").replace("&", "&amp;").replace("<", "&lt;")) or "&nbsp;", style)
 
-    identity = [[paragraph(report_title, title_style), "", "", ""]]
+    identity = []
     if company:
         identity.append([paragraph(company, company_style), "", "", ""])
+    identity.append([paragraph(report_title, title_style), "", "", ""])
     if form_line:
         identity.append([paragraph(form_line, company_style), "", "", ""])
     for left_l, left_v, right_l, right_v in header:
@@ -151,7 +158,7 @@ def _pdf(report_title: str, company: str, form_line: str, header: list, table_he
     for line in footer:
         identity.append([paragraph("  ".join(part for part in line if part), label), "", "", ""])
     id_table = Table(identity, colWidths=[usable * 0.18, usable * 0.32, usable * 0.18, usable * 0.32])
-    banner_rows = 1 + int(bool(company)) + int(bool(form_line))
+    banner_rows = (1 if company else 0) + 1 + (1 if form_line else 0)
     spans = [("SPAN", (0, row), (-1, row)) for row in range(banner_rows)]
     id_table.setStyle(
         TableStyle(
@@ -267,4 +274,149 @@ def _xlsx(report_title: str, company: str, form_line: str, header: list, table_h
     sheet.sheet_properties.pageSetUpPr.fitToPage = True
     buffer = io.BytesIO()
     book.save(buffer)
+    return buffer.getvalue()
+
+
+def _tata_sheet_header(meta: dict, spec: dict, page_no: int, total: int) -> list[list[str]]:
+    part = meta.get("part_number") or spec["part_number"]
+    part_name = meta.get("part_name") or spec["part_name"]
+    supplier = meta.get("supplier_name") or "INGENIOUS ENGINEERING PVT LTD"
+    report_no = meta.get("job_number") or "IE-R-02"
+    if page_no == 1:
+        return [
+            ["Location :", "ECity/Vemagal", "Inspection Report No.:", report_no],
+            ["Supplier Name & Code:", supplier, "Date :", meta.get("report_date") or ""],
+            ["Part/Drg. No :", part, "Sheet No.:", f"{page_no:02d} OF {total:02d}"],
+            ["Description :", part_name, "Part Serial No.:", meta.get("serial_number") or ""],
+            ["PO No:", meta.get("po_number") or "", "Sample size:", meta.get("sample_size") or "1"],
+            ["Qty. Offered:", "1", "Lot size:", meta.get("lot_size") or ""],
+            ["Raw Material:", "S690QL", "Issue No.:", meta.get("revision") or "01"],
+        ]
+    return [
+        ["Part/Drg. No", part, "Sheet", f"{page_no} of {total}"],
+        ["Description", part_name, "Inspection Report No.", report_no],
+    ]
+
+
+def _render_tata(meta: dict, spec: dict, ordered: list[dict], keys: list[str], excel: bool) -> bytes:
+    by_page: dict[int, list[dict]] = {}
+    for row in ordered:
+        page = int(row.get("page_no") or 1)
+        by_page.setdefault(page, []).append(row)
+    pages = sorted(by_page.keys()) or [1]
+    total = max(pages) if pages else 1
+    brand = spec.get("company") or "TATA ADVANCED SYSTEMS"
+    form_line = " ".join(part for part in (spec.get("form_no"), spec.get("form_rev")) if part)
+    serial = (meta.get("serial_number") or "IE-02").strip()
+    table_head = [
+        "SR / CH. NO.",
+        "Parameters",
+        "Specification",
+        "Zone",
+        "Tol.",
+        "Instrument/ Jig/Fixture",
+        "Inst. ID No",
+        serial,
+        "Remarks",
+    ]
+    if excel:
+        body: list[list[str]] = []
+        for page_no in pages:
+            body.append([f"--- Sheet {page_no} ---"] + [""] * (len(table_head) - 1))
+            for row in by_page[page_no]:
+                body.append(
+                    [
+                        _text(row, "balloon_no"),
+                        _text(row, "characteristic"),
+                        _text(row, "nominal"),
+                        _text(row, "unit"),
+                        _text(row, "tol_text"),
+                        _text(row, "instrument"),
+                        _text(row, "instrument_id"),
+                        *[_text(row, key) for key in keys],
+                        _text(row, "sheet_result"),
+                    ]
+                )
+        header = _tata_sheet_header(meta, spec, 1, total)
+        footer = [[f"Form {form_line} · Internal use only"]]
+        return _xlsx(spec["title"], brand, form_line, header, table_head, body, footer)
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=landscape(A4), leftMargin=18, rightMargin=18, topMargin=16, bottomMargin=16)
+    label = ParagraphStyle("lab", fontName="Helvetica", fontSize=8, leading=10)
+    value = ParagraphStyle("val", fontName="Helvetica-Bold", fontSize=8, leading=10, alignment=1)
+    head = ParagraphStyle("hd", fontName="Helvetica-Bold", fontSize=7, leading=9, textColor=colors.white)
+    cell = ParagraphStyle("cl", fontName="Helvetica", fontSize=7, leading=9)
+    brand_style = ParagraphStyle("br", fontName="Helvetica-Bold", fontSize=13, leading=15, alignment=1)
+    title_style = ParagraphStyle("rt", fontName="Helvetica-Bold", fontSize=12, leading=14, alignment=1)
+    usable = landscape(A4)[0] - 36
+
+    def paragraph(text, style):
+        return Paragraph((str(text or "").replace("&", "&amp;").replace("<", "&lt;")) or "&nbsp;", style)
+
+    flow = []
+    for index, page_no in enumerate(pages):
+        title = spec["title"] if page_no == 1 else spec.get("title_continuation") or "INSPECTION REPORT - Additional Sheet"
+        header = _tata_sheet_header(meta, spec, page_no, total)
+        identity = [
+            [paragraph(brand, brand_style), "", "", ""],
+            [paragraph(title, title_style), "", "", ""],
+        ]
+        if page_no == 1 and form_line:
+            identity.append([paragraph(form_line, label), "", "", ""])
+        for left_l, left_v, right_l, right_v in header:
+            identity.append([paragraph(left_l, label), paragraph(left_v, value), paragraph(right_l, label), paragraph(right_v, value)])
+        id_table = Table(identity, colWidths=[usable * 0.18, usable * 0.32, usable * 0.18, usable * 0.32])
+        banner_rows = 2 + (1 if page_no == 1 and form_line else 0)
+        spans = [("SPAN", (0, row), (-1, row)) for row in range(banner_rows)]
+        id_table.setStyle(
+            TableStyle(
+                spans
+                + [
+                    ("GRID", (0, 0), (-1, -1), 0.6, colors.black),
+                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                    ("BACKGROUND", (0, 0), (-1, 1), colors.HexColor("#E8E8E8")),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 4),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+                ]
+            )
+        )
+        data = [[paragraph(text, head) for text in table_head]]
+        for row in by_page[page_no]:
+            line = [
+                _text(row, "balloon_no"),
+                _text(row, "characteristic"),
+                _text(row, "nominal"),
+                _text(row, "unit"),
+                _text(row, "tol_text"),
+                _text(row, "instrument"),
+                _text(row, "instrument_id"),
+                *[_text(row, key) for key in keys],
+                _text(row, "sheet_result"),
+            ]
+            data.append([paragraph(text, cell) for text in line])
+        widths = [26, 88, 70, 30, 40, 72, 52, 52, 48]
+        scale = usable / sum(widths)
+        table = Table(data, colWidths=[item * scale for item in widths], repeatRows=1)
+        table.setStyle(
+            TableStyle(
+                [
+                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#D0D0D0")),
+                    ("GRID", (0, 0), (-1, -1), 0.4, colors.black),
+                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                    ("BACKGROUND", (7, 1), (7, -1), colors.HexColor("#FFF8E8")),
+                ]
+            )
+        )
+        flow.extend([id_table, Spacer(1, 8), table])
+        if page_no == 1:
+            flow.append(Spacer(1, 6))
+            flow.append(
+                Table(
+                    [[paragraph("Note : Please capture all Notes from the drawing", label)]],
+                    colWidths=[usable],
+                )
+            )
+        if index < len(pages) - 1:
+            flow.append(PageBreak())
+    doc.build(flow)
     return buffer.getvalue()

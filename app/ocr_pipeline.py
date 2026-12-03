@@ -253,7 +253,7 @@ def read_incoming(payload: bytes, filename: str, kind: str) -> dict:
     from anthropic import Anthropic
 
     family = spec.get("family") or "incoming"
-    page_cap = 12 if family == "tmx" else 11 if kind == "ie_master" else 3 if kind == "inc935738" else 4
+    page_cap = 12 if family == "tmx" else 11 if kind == "ie_master" else 2 if kind == "tata_mechanical" else 3 if kind == "inc935738" else 4
     images = load_images(payload, filename)[:page_cap]
     title = spec.get("title") or "INSPECTION REPORT"
     prompt = (

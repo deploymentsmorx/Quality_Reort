@@ -966,6 +966,7 @@ def list_report_formats():
             "id": key,
             "name": spec["name"],
             "title": spec.get("title") or "",
+            "title_continuation": spec.get("title_continuation") or "",
             "part_number": spec["part_number"],
             "part_name": spec["part_name"],
             "company": spec.get("company") or "",

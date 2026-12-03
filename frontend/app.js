@@ -235,6 +235,7 @@ function renderGrid() {
     tr.dataset.key = row._key;
     tr.className = `result-${row.result}`;
     const family = state.formatSpec?.family || (isIncoming() ? "incoming" : "");
+    const tata = state.job?.report_format === "tata_mechanical";
     const cells = [
       field(row, "balloon_no", "balloon"),
       field(row, "characteristic", "char"),
@@ -244,6 +245,9 @@ function renderGrid() {
       cells.push(field(row, "unit", "zone"));
     }
     cells.push(field(row, "tol", "tol"), field(row, "instrument", "instrument", "instrumentNames"));
+    if (tata) {
+      cells.push(field(row, "instrument_id", "instrument"));
+    }
     observationFields().forEach((name) => cells.push(field(row, name, "measure")));
     if (family === "tmx") {
       cells.push(field(row, "sheet_result", "sheet-result"));
@@ -377,20 +381,29 @@ function applyFormatChrome() {
   $("incomingHead").hidden = !incoming;
   $("reportFormat").value = state.job?.report_format || "";
   const fixed = document.querySelector(".ctq-fixed");
+  const tata = state.job?.report_format === "tata_mechanical";
   if (fixed) {
-    const reportTitle = state.formatSpec?.title;
-    fixed.textContent = named && reportTitle
-      ? reportTitle
-      : named
-        ? $("reportFormat").selectedOptions[0]?.textContent
-        : "CTQ inspection report";
+    if (tata) {
+      fixed.textContent = state.formatSpec?.company || "TATA ADVANCED SYSTEMS";
+    } else {
+      const reportTitle = state.formatSpec?.title;
+      fixed.textContent = named && reportTitle
+        ? reportTitle
+        : named
+          ? $("reportFormat").selectedOptions[0]?.textContent
+          : "CTQ inspection report";
+    }
   }
   const labels = state.formatSpec?.observation_labels || [];
+  const serialHead = tata && state.job?.serial_number ? state.job.serial_number : null;
+  const obsHeads = serialHead ? [serialHead] : labels;
   let heads;
   if (family === "tmx") {
     heads = ["Sl no", "Parameter Description", "Dim", "Tol", "Instrument Used", ...labels, "Result", "Status", ""];
+  } else if (tata) {
+    heads = ["Sr", "Parameters", "Specification", "Zone", "Tol.", "Instrument", "Inst. ID", ...obsHeads, "Remarks", "Status", ""];
   } else if (family === "mechanical") {
-    heads = ["Sl", "Parameters", "Specification", "Zone", "Tol.", "Instrument", ...labels, "Remarks", "Status", ""];
+    heads = ["Sr", "Parameters", "Specification", "Zone", "Tol.", "Instrument", ...labels, "Remarks", "Status", ""];
   } else if (named && labels.length) {
     heads = ["Sl", "Parameter", "Specification", "Tolerance", "Tool", ...labels, "Remark", "Status", ""];
   } else {
@@ -1116,6 +1129,9 @@ async function chooseFormat(id) {
   state.job.part_number = spec.part_number;
   state.job.part_name = spec.part_name;
   state.job.company_name = spec.company || state.job.company_name;
+  if (id === "tata_mechanical") {
+    state.job.company_name = "TATA ADVANCED SYSTEMS";
+  }
   state.job.customer = spec.customer || state.job.customer;
   if (spec.form_no) state.job.doc_number = `${spec.form_no} ${spec.form_rev || ""} ${spec.form_date || ""}`.trim();
   fillJobForm();

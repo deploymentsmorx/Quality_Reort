@@ -36,34 +36,42 @@ def _ie_master_rows() -> list[dict]:
     return rows
 
 
+def _tata_dim(
+    sheet: str, index: int, param: str, spec: str, zone: str, tol: str, tool: str, inst_id: str
+) -> dict:
+    row = _row(sheet, f"{index}  {param}", spec, tol, tool, zone=zone)
+    row["inst_id"] = inst_id
+    return row
+
+
 def _tata_rows() -> list[dict]:
     page1 = [
-        ("Pitch", "250.0", "±0.2", "VERNIER", "P1"),
-        ("Ref", "30.0", "±0.5", "VERNIER", "P1"),
-        ("Ref", "30.0", "±0.5", "VERNIER", "P1"),
-        ("Pitch", "110", "±0.2", "VERNIER", "P1"),
-        ("Pitch", "110", "±0.2", "VERNIER", "P1"),
-        ("Dia", "Ø21.0 Thru(X6)", "±0.5", "VERNIER", "P1"),
-        ("Dia", "Ø88H7", "+0.035 / 0", "Bore gauge", "P1"),
-        ("Tap", "M10(X6)", "6H", "—", "P1"),
-        ("PCD", "120.0", "±0.8", "VERNIER", "P1"),
-        ("Ref", "148.0", "±0.1", "VERNIER", "P1"),
-        ("Ref", "15.0", "±0.5", "VERNIER", "P1"),
-        ("Length", "228.0", "±1.2", "VERNIER", "P1"),
+        (1, "Pitch", "250.0", "A1", "±0.2", "VERNIER", "IE-DVC-02"),
+        (2, "Ref", "30.0", "A1", "±0.5", "VERNIER", "IE-DVC-02"),
+        (3, "Ref", "30.0", "A1", "±0.5", "VERNIER", "IE-DVC-02"),
+        (4, "Pitch", "110", "A1", "±0.2", "VERNIER", "IE-DVC-02"),
+        (5, "Pitch", "110", "A2", "±0.2", "VERNIER", "IE-DVC-02"),
+        (6, "Dia", "Ø21.0 Thru(X6)", "A3", "±0.5", "VERNIER", "IE-DVC-02"),
+        (7, "Dia", "Ø88H7", "A3", "+0.035 / 0", "Bore gauge", "IE-BG-06"),
+        (8, "Tap", "M10(X6)", "A3", "6H", "TPG", "IE-TPG-01"),
+        (9, "PCD", "120.0", "A3", "±0.8", "VERNIER", "IE-DVC-02"),
+        (10, "Ref", "148.0", "A4", "±0.1", "VERNIER", "IE-DVC-02"),
+        (11, "Ref", "15.0", "C1", "±0.5", "VERNIER", "IE-DVC-02"),
+        (12, "Length", "228.0", "C1", "±1.2", "VERNIER", "IE-DVC-02"),
     ]
     page2 = [
-        ("Ref", "64.0", "±0.8", "VERNIER", "C1"),
-        ("Length", "100.0", "±0.8", "VERNIER", "C2"),
-        ("Thick", "26.0", "±0.5", "VERNIER", "C2"),
-        ("Thick", "22", "±0.5", "VERNIER", "C2"),
-        ("Dia", "ø88 H7", "+0.035 / 0", "Bore gauge", "C3"),
-        ("Concentricity", "⌀ 0.05A", "0.05 Max", "HG", "C4"),
+        (13, "Ref", "64.0", "C1", "±0.8", "VERNIER", "IE-DVC-02"),
+        (14, "Length", "100.0", "C2", "±0.8", "VERNIER", "IE-DVC-02"),
+        (15, "Thick", "26.0", "C2", "±0.5", "VERNIER", "IE-DVC-02"),
+        (16, "Thick", "22", "C2", "±0.5", "VERNIER", "IE-DVC-02"),
+        (17, "Dia", "ø88 H7", "C3", "+0.035 / 0", "Bore gauge", "IE-BG-06"),
+        (18, "Concentricity", "0.05A", "C4", "0.05 Max", "HG", "IE-HG-02"),
     ]
     rows = []
-    for index, (param, spec, tol, tool, zone) in enumerate(page1, start=1):
-        rows.append(_row("Sheet 1", f"{index}  {param}", spec, tol, tool, zone=zone))
-    for index, (param, spec, tol, tool, zone) in enumerate(page2, start=13):
-        rows.append(_row("Sheet 2", f"{index}  {param}", spec, tol, tool, zone=zone))
+    for index, param, spec, zone, tol, tool, inst_id in page1:
+        rows.append(_tata_dim("Sheet 1", index, param, spec, zone, tol, tool, inst_id))
+    for index, param, spec, zone, tol, tool, inst_id in page2:
+        rows.append(_tata_dim("Sheet 2", index, param, spec, zone, tol, tool, inst_id))
     return rows
 
 
@@ -107,9 +115,11 @@ MECHANICAL_FORMATS: dict[str, dict] = {
         "rows": _ie_master_rows(),
     },
     "tata_mechanical": {
-        "name": "TATA ADVANCED SYSTEMS mechanical report",
+        "name": "TATA ADVANCED SYSTEMS",
         "family": "mechanical",
+        "format": "tata",
         "title": "INSPECTION REPORT - Mechanical",
+        "title_continuation": "INSPECTION REPORT - Additional Sheet",
         "company": "TATA ADVANCED SYSTEMS",
         "part_number": "109300009275",
         "part_name": "LOCKING CYL MTG BRACKET WELDED ASSEMBLY",

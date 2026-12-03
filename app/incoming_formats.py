@@ -217,13 +217,26 @@ def observation_labels(kind: str) -> list[str]:
     return labels
 
 
+def _sheet_page(section: str) -> int:
+    text = (section or "").strip().lower()
+    if text.startswith("sheet ") and len(text.split()) >= 2:
+        tail = text.split()[1]
+        if tail.isdigit():
+            return int(tail)
+    if text.startswith("page ") and len(text.split()) >= 2:
+        tail = text.split()[1]
+        if tail.isdigit():
+            return int(tail)
+    return 1
+
+
 def template_rows(kind: str) -> list[dict]:
     spec = FORMATS[kind]
     rows = []
     for index, item in enumerate(spec["rows"]):
         rows.append(
             {
-                "page_no": 1,
+                "page_no": _sheet_page(item["section"]),
                 "work_area": item["section"],
                 "balloon_no": row_code(item),
                 "characteristic": item["parameter"],
@@ -231,9 +244,9 @@ def template_rows(kind: str) -> list[dict]:
                 "tol_text": item["tolerance"],
                 "tol_plus": _tol_number(item["tolerance"]),
                 "tol_minus": _tol_number(item["tolerance"]),
-                "unit": item.get("zone") or "mm",
+                "unit": item.get("zone") or ("mm" if spec.get("family") != "mechanical" else ""),
                 "instrument": item["tool"],
-                "instrument_id": "",
+                "instrument_id": item.get("inst_id") or "",
                 "m1": "",
                 "m2": "",
                 "m3": "",
