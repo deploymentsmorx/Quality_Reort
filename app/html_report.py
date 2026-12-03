@@ -77,6 +77,15 @@ def _fill_metso_record(record: dict, job: dict, rows: list[dict], kind: str) -> 
     data["lot"] = job.get("lot_size") or data.get("lot") or ""
     if job.get("revision"):
         data["rev"] = job["revision"]
+    n_serial = int(data.get("n") or 5)
+    if not data.get("serials"):
+        data["serials"] = [f"IE-{index:02d}" for index in range(1, n_serial + 1)]
+    if not data.get("serialRange"):
+        data["serialRange"] = (
+            job.get("serial_number")
+            or record.get("serialRange")
+            or f"IE-01 to IE-{n_serial:02d}"
+        )
     _KEYS = observation_keys(kind)
     dim_rows = [row for row in rows if str(row.get("work_area") or "").startswith("2.")]
     vis_rows = [row for row in rows if str(row.get("work_area") or "").startswith("1.")]
@@ -92,8 +101,10 @@ def _fill_metso_record(record: dict, job: dict, rows: list[dict], kind: str) -> 
             data["spec"] = data["spec"][: len(dim_rows)]
         samples = [col[: len(dim_rows)] for col in samples]
         data["S"] = samples
-        data.pop("serialRange", None)
-        data["serialRange"] = job.get("serial_number") or data.get("serialRange") or ""
+        if job.get("serial_number"):
+            data["serialRange"] = job["serial_number"]
+        elif not data.get("serialRange"):
+            data["serialRange"] = record.get("serialRange") or f"IE-01 to IE-{n_serial:02d}"
     elif str(data.get("part")) == "935738":
         out = []
         for row in dim_rows:
@@ -298,6 +309,7 @@ def _pdf_page_rect(kind: str):
 def build_incoming_pdf(job, rows: list[dict]) -> bytes:
     """PDF from the same filled HTML as the template (PyMuPDF Story)."""
     import io
+    import logging
 
     import pymupdf as fitz
 
@@ -306,16 +318,23 @@ def build_incoming_pdf(job, rows: list[dict]) -> bytes:
     html = _inject_pdf_styles(build_incoming_html(job, rows).decode("utf-8"), kind)
     page_rect, content_rect = _pdf_page_rect(kind)
     buffer = io.BytesIO()
-    writer = fitz.DocumentWriter(buffer)
-    story = fitz.Story(html=html)
-    more = True
-    while more:
-        device = writer.begin_page(page_rect)
-        more, _ = story.place(content_rect)
-        story.draw(device)
-        writer.end_page()
-    writer.close()
-    return buffer.getvalue()
+    try:
+        writer = fitz.DocumentWriter(buffer)
+        story = fitz.Story(html=html)
+        more = True
+        while more:
+            device = writer.begin_page(page_rect)
+            more, _ = story.place(content_rect)
+            story.draw(device)
+            writer.end_page()
+        writer.close()
+    except Exception as exc:
+        logging.getLogger(__name__).exception("PDF render failed for %s", kind)
+        raise RuntimeError(f"PDF render failed ({kind}): {exc}") from exc
+    pdf = buffer.getvalue()
+    if not pdf:
+        raise RuntimeError("PDF render produced an empty file.")
+    return pdf
 
 
 def build_incoming_html(job, rows: list[dict]) -> bytes:

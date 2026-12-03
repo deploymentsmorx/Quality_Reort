@@ -19,7 +19,14 @@ function run(kind, body, args) {
 let inner = "";
 if (payload.kind === "metso") {
   const ctx = run("metso", dataPart, ["VIS", "NOTES", "R", "build"]);
-  const record = payload.record;
+  const record = { ...payload.record };
+  const n = Number(record.n) || 5;
+  if (!record.serials?.length) {
+    record.serials = Array.from({ length: n }, (_, i) => `IE-${String(i + 1).padStart(2, "0")}`);
+  }
+  if (!record.serialRange) {
+    record.serialRange = `IE-01 to IE-${String(n).padStart(2, "0")}`;
+  }
   inner = ctx.build(record);
 } else if (payload.kind === "tmx") {
   const HEADER = payload.header;

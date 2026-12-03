@@ -1039,18 +1039,34 @@ def _export_response(kind: str, job_id: int, scope: str, page: int | None, work_
         if kind == "incoming.html":
             if not FORMATS[fmt].get("html_template"):
                 raise HTTPException(status_code=400, detail="This format does not have an HTML template yet.")
-            content = build_incoming_html(job, rows)
+            try:
+                content = build_incoming_html(job, rows)
+            except FileNotFoundError as exc:
+                raise HTTPException(
+                    status_code=500,
+                    detail=f"Template missing on server: {exc}. Deploy frontend/report-templates and app/html_formats.json.",
+                ) from exc
+            except Exception as exc:
+                raise HTTPException(status_code=500, detail=f"Could not build report: {exc}") from exc
             return Response(
                 content,
                 media_type="text/html; charset=utf-8",
                 headers={"Content-Disposition": f'attachment; filename="{safe}.html"'},
             )
-        if kind == "incoming.pdf" and FORMATS[fmt].get("html_template"):
-            content = build_incoming_pdf_html(job, rows)
-        elif kind == "incoming.pdf":
-            content = build_incoming_pdf(job, rows)
-        else:
-            content = build_incoming_xlsx(job, rows)
+        try:
+            if kind == "incoming.pdf" and FORMATS[fmt].get("html_template"):
+                content = build_incoming_pdf_html(job, rows)
+            elif kind == "incoming.pdf":
+                content = build_incoming_pdf(job, rows)
+            else:
+                content = build_incoming_xlsx(job, rows)
+        except FileNotFoundError as exc:
+            raise HTTPException(
+                status_code=500,
+                detail=f"Template missing on server: {exc}. Deploy frontend/report-templates and app/html_formats.json.",
+            ) from exc
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail=f"Could not build report: {exc}") from exc
         ext = "pdf" if kind == "incoming.pdf" else "xlsx"
         media = "application/pdf" if ext == "pdf" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         return Response(content, media_type=media, headers={"Content-Disposition": f'attachment; filename="{safe}.{ext}"'})
