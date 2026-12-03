@@ -387,6 +387,7 @@ function applyFormatChrome() {
   const htmlReport = usesHtmlTemplate();
   const blankBtn = $("blankBtn");
   if (blankBtn) blankBtn.textContent = htmlReport ? "Download report (HTML)" : named ? "Download PDF" : "Download PDF";
+  $("work")?.classList.toggle("no-ctq-header", named);
   const family = state.formatSpec?.family || (incoming ? "incoming" : "");
   $("incomingHead").hidden = !incoming;
   $("reportFormat").value = state.job?.report_format || "";
@@ -397,11 +398,12 @@ function applyFormatChrome() {
       fixed.textContent = state.formatSpec?.company || "TATA ADVANCED SYSTEMS";
     } else {
       const reportTitle = state.formatSpec?.title;
-      fixed.textContent = named && reportTitle
-        ? reportTitle
-        : named
-          ? $("reportFormat").selectedOptions[0]?.textContent
-          : "CTQ inspection report";
+      fixed.textContent =
+        named && reportTitle
+          ? reportTitle
+          : named
+            ? $("reportFormat").selectedOptions[0]?.textContent || "Inspection report"
+            : "Inspection report";
     }
   }
   const labels = state.formatSpec?.observation_labels || [];
@@ -431,6 +433,25 @@ function applyFormatChrome() {
 function showWork(hasJob) {
   $("emptyState").hidden = hasJob;
   $("work").hidden = !hasJob;
+}
+
+function newReportJobNumber() {
+  const tail = String(Math.floor(Math.random() * 900) + 100);
+  const day = new Date().toISOString().slice(2, 10).replace(/-/g, "");
+  return `RPT-${day}-${tail}`;
+}
+
+async function beginFilledUpload() {
+  const id = $("reportFormat").value;
+  if (!id) {
+    toast("Choose the report format in the sidebar first.");
+    $("reportFormat").focus();
+    return;
+  }
+  if (!state.job || state.job.report_format !== id) {
+    await chooseFormat(id);
+  }
+  openUpload("incoming", "current");
 }
 
 async function loadJobs(selectId) {
@@ -751,7 +772,7 @@ function openUpload(purpose, target) {
   state.uploadTarget = target;
   $("uploadTitle").textContent = purpose === "incoming" ? "Upload filled incoming sheet" : purpose === "filled" ? "Upload filled report" : "Upload inspection report";
   $("uploadHint").textContent = purpose === "incoming"
-    ? "Upload the pen-filled sheet for the format you selected. Every written observation, PO, GRN, date, result, and signature is read into that format."
+    ? "Upload a photo or PDF of the same report format you chose. Printed text stays as in the template; only pen or typed entries are read into the grid."
     : purpose === "plan"
     ? "Read the printed Sl no, Dim, Tol, and Instrument. Leave Actual (T/W) and Actual (F/W) blank."
     : "Photograph the filled table. Printed Sl numbers usually read. Neat block digits often read. Cursive pen stays blank for you to type.";
@@ -977,16 +998,10 @@ function wire() {
     const name = named ? `${$("reportFormat").selectedOptions[0].textContent}.xlsx` : "inspection.xlsx";
     download(named ? "incoming.xlsx" : "export.xlsx", name).catch((error) => toast(error.message));
   });
-  $("formatUploadBtn").addEventListener("click", () => {
-    if (!$("reportFormat").value) {
-      toast("Choose the report format first, then upload the pen-filled sheet.");
-      return;
-    }
-    openUpload("incoming", "current");
-  });
+  $("formatUploadBtn").addEventListener("click", () => beginFilledUpload().catch((error) => toast(error.message)));
+  $("sidebarUploadBtn").addEventListener("click", () => beginFilledUpload().catch((error) => toast(error.message)));
   $("reportFormat").addEventListener("change", () => chooseFormat($("reportFormat").value).catch((error) => toast(error.message)));
   loadFormatOptions().catch(() => {});
-  $("uploadNewBtn").addEventListener("click", () => openUpload("report", "new"));
   $("uploadCancel").addEventListener("click", () => $("uploadDialog").close());
   $("downloadClose").addEventListener("click", () => $("downloadDialog").close());
   $("downloadSave").addEventListener("click", () => saveExportFromTap().catch((error) => toast(error.message)));
@@ -1125,26 +1140,38 @@ function showLogin() {
 
 async function loadFormatOptions() {
   const formats = await api("/api/report-formats");
+  const listed = formats.filter((item) => item.html_template || HTML_FORMAT_IDS.has(item.id));
   const select = $("reportFormat");
   const current = state.job?.report_format || select.value;
-  select.replaceChildren(new Option("CTQ inspection report", ""));
-  formats.forEach((item) => select.append(new Option(item.name, item.id)));
+  select.replaceChildren();
+  const placeholder = new Option("Choose report format…", "");
+  placeholder.disabled = true;
+  placeholder.selected = !current;
+  select.append(placeholder);
+  listed.forEach((item) => select.append(new Option(item.name, item.id)));
   select.value = [...select.options].some((option) => option.value === current) ? current : "";
 }
 
 async function chooseFormat(id) {
-  if (!state.job) {
-    toast("Open a job first.");
-    $("reportFormat").value = "";
-    return;
-  }
-  state.job.report_format = id;
-  state.dirty = true;
   if (!id) {
+    if (state.job) {
+      state.job.report_format = "";
+      state.dirty = true;
+    }
     applyFormatChrome();
     renderGrid();
     return;
   }
+  if (!state.job) {
+    const created = await api("/api/jobs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ job_number: newReportJobNumber(), report_format: id }),
+    });
+    await openJob(created.id);
+  }
+  state.job.report_format = id;
+  state.dirty = true;
   const formats = await api("/api/report-formats");
   const spec = formats.find((item) => item.id === id);
   if (!spec) return;
@@ -1161,7 +1188,17 @@ async function chooseFormat(id) {
   fillJobForm();
   applyFormatChrome();
   refreshFilters();
-  toast(`${spec.name} loaded. Upload the pen-filled sheet to fill it.`);
+  const rows = state.rows.map((row, index) => ({ ...row, sort_index: index }));
+  const saved = await api(`/api/jobs/${state.job.id}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ job: state.job, rows }),
+  });
+  state.job = saved.job;
+  state.rows = saved.rows;
+  state.dirty = false;
+  await loadJobs(state.job.id);
+  toast(`${spec.name} ready. Upload the pen-filled sheet to fill pen cells.`);
 }
 
 function showApp(user) {

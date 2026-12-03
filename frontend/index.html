@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@450;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css?v=13" />
+  <link rel="stylesheet" href="/static/styles.css?v=14" />
 </head>
 <body>
   <div id="loginScreen">
@@ -52,15 +52,21 @@
   <div class="shell">
     <aside>
       <div class="aside-bar">
-        <button type="button" id="newJobBtn" class="solid">New job</button>
-        <button type="button" id="uploadNewBtn">Upload report</button>
+        <button type="button" id="newJobBtn">New job</button>
       </div>
+      <label class="format-side">Report format
+        <select id="reportFormat" required aria-label="Report format"></select>
+      </label>
+      <button type="button" id="sidebarUploadBtn" class="solid">Upload filled sheet</button>
       <input id="jobSearch" type="search" placeholder="Find job or part" aria-label="Find job or part" />
       <ul id="jobList"></ul>
     </aside>
 
     <main>
-      <p class="empty" id="emptyState">Open a job, or upload a CTQ inspection report. OCR reads the pen values and checks each one against Dim ± Tol.</p>
+      <p class="empty" id="emptyState">
+        <strong>Step 1</strong> — Choose the report format in the sidebar (Metso, TLD Maini, TATA, etc.).<br />
+        <strong>Step 2</strong> — Tap <em>Upload filled sheet</em>. OCR copies pen and typed values into that layout; printed rows stay as on your template.
+      </p>
 
       <div id="work" hidden>
         <form id="jobForm" class="ctq-head" autocomplete="off">
@@ -122,11 +128,6 @@
         </div>
 
         <div class="toolbar second">
-          <label>Format
-            <select id="reportFormat">
-              <option value="">CTQ inspection report</option>
-            </select>
-          </label>
           <button type="button" id="formatUploadBtn">Upload filled sheet</button>
           <button type="button" id="blankBtn" class="solid">Download report</button>
           <button type="button" id="xlsxBtn" class="solid">Download Excel</button>
@@ -186,7 +187,7 @@
   <dialog id="uploadDialog">
     <form id="uploadForm">
       <h2 id="uploadTitle">Upload inspection report</h2>
-      <p class="hint" id="uploadHint">Upload the filled CTQ table. Printed Sl no, Dim, Tol, and Instrument stay as printed. Pen in Actual (T/W) and Actual (F/W) is read. Unclear pen stays blank.</p>
+      <p class="hint" id="uploadHint">Upload the pen-filled report for the format you selected. Printed rows stay fixed; only handwritten or typed values are filled.</p>
       <label class="drop" id="dropZone">
         <input id="uploadFile" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.tif,.tiff,application/pdf,image/*" />
         <span id="dropLabel">Drop a PDF or photo here, or click to choose</span>
@@ -303,6 +304,6 @@
 
   <div id="toast" role="status"></div>
   </div>
-  <script src="/static/app.js?v=40"></script>
+  <script src="/static/app.js?v=41"></script>
 </body>
 </html>

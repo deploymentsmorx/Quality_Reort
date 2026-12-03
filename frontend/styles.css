@@ -145,6 +145,23 @@ aside {
 }
 .aside-bar { display: flex; gap: 0.4rem; margin-bottom: 0.6rem; }
 .aside-bar button { flex: 1; }
+.format-side {
+  display: grid;
+  gap: 0.3rem;
+  margin-bottom: 0.45rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+.format-side select {
+  width: 100%;
+  padding: 0.45rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--sheet);
+}
+#sidebarUploadBtn { width: 100%; margin-bottom: 0.65rem; }
+#work.no-ctq-header #jobForm { display: none; }
 aside input[type="search"] {
   width: 100%;
   border: 1px solid var(--line);

@@ -991,6 +991,7 @@ def list_report_formats():
             "rows": template_rows(key),
         }
         for key, spec in FORMATS.items()
+        if spec.get("html_template")
     ]
 
 
