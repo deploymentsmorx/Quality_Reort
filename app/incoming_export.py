@@ -67,7 +67,13 @@ def _render(job, rows: list[dict], excel: bool) -> bytes:
         ["Supplier", meta.get("supplier_name") or "", "GRN No.", meta.get("grn_number") or ""],
         ["Sample size", meta.get("sample_size") or "100% checked by vendor", "Note", spec.get("note") or ""],
     ]
-    table_head = ["Sl", "Parameter", "Specification", "Tolerance", "Measuring tool", *labels, "Remark"]
+    family = spec.get("family") or "incoming"
+    if family == "mechanical":
+        table_head = ["Sr", "Parameters", "Specification", "Zone", "Tol.", "Instrument", *labels, "Remarks"]
+    elif family == "tmx":
+        table_head = ["Sl no", "Parameter Description", "Dim", "Tol", "Instrument Used", *labels, "Result", "Remarks"]
+    else:
+        table_head = ["Sl", "Parameter", "Specification", "Tolerance", "Measuring tool", *labels, "Remark"]
     body = []
     section = ""
     for row in ordered:
@@ -75,8 +81,30 @@ def _render(job, rows: list[dict], excel: bool) -> bytes:
         if area and area != section:
             section = area
             body.append([section] + [""] * (len(table_head) - 1))
-        body.append(
-            [
+        if family == "mechanical":
+            line = [
+                _text(row, "balloon_no"),
+                _text(row, "characteristic"),
+                _text(row, "nominal"),
+                _text(row, "unit"),
+                _text(row, "tol_text"),
+                _text(row, "instrument"),
+                *[_text(row, key) for key in keys],
+                _text(row, "sheet_result"),
+            ]
+        elif family == "tmx":
+            line = [
+                _text(row, "balloon_no"),
+                _text(row, "characteristic"),
+                _text(row, "nominal"),
+                _text(row, "tol_text"),
+                _text(row, "instrument"),
+                *[_text(row, key) for key in keys],
+                _text(row, "sheet_result"),
+                "",
+            ]
+        else:
+            line = [
                 _text(row, "balloon_no"),
                 _text(row, "characteristic"),
                 _text(row, "nominal"),
@@ -85,7 +113,7 @@ def _render(job, rows: list[dict], excel: bool) -> bytes:
                 *[_text(row, key) for key in keys],
                 _text(row, "sheet_result"),
             ]
-        )
+        body.append(line)
     footer = [
         [f"Result: {meta.get('inspection_result') or ''}     ACCEPTED  /  REJECTED  /  ACCEPTED ON DEVIATION"],
         [f"Prepared By: {meta.get('prepared_by') or ''}", "", "", "", "", f"Approved By: {meta.get('approved_by') or ''}"],

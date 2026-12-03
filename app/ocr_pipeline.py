@@ -252,15 +252,18 @@ def read_incoming(payload: bytes, filename: str, kind: str) -> dict:
         raise ValueError("Anthropic API key is not set. Super admin can add it in Settings.")
     from anthropic import Anthropic
 
-    images = load_images(payload, filename)[:4]
+    family = spec.get("family") or "incoming"
+    page_cap = 12 if family == "tmx" else 11 if kind == "ie_master" else 3 if kind == "inc935738" else 4
+    images = load_images(payload, filename)[:page_cap]
+    title = spec.get("title") or "INSPECTION REPORT"
     prompt = (
-        "This is a photographed INCOMING INSPECTION REPORT. It may be rotated. "
+        f"This is a photographed {title}. It may be rotated. "
         "Read every handwritten or stamped value. Do not skip a filled cell. "
         "Printed specification and tolerance stay as printed. Copy only the pen. "
         "Return ONLY JSON with keys: part_number, part_name, rev_no, po_no, grn_no, supplier_name, "
         "customer_name, report_date, serial_number, sample_size, lot_size, result, prepared_by, approved_by, rows. "
         "rows is a list. Each row has code (the printed Sl: A, B, 1, 2, RM), "
-        f"observations (exactly {len(measure_keys)} strings, left to right across Vendor then Metco when both groups are printed, empty string if that cell is blank), remark. "
+        f"observations (exactly {len(measure_keys)} strings, left to right across {'Tack then Full welding' if family == 'tmx' else 'Vendor then Metco when both groups are printed' if kind == 'inc520' else 'the printed observation columns'}, empty string if that cell is blank), remark. "
         "Copy pen digits exactly, including decimals, OK, and a hyphen. "
         f"Format: {spec['name']}. Expected rows:\n{json.dumps(catalog, ensure_ascii=False)}"
     )

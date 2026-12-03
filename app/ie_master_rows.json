@@ -1,0 +1,1082 @@
+[
+{
+"page_no": 1,
+"sr": 1,
+"param": "Linear",
+"spec": "8.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 1,
+"sr": 2,
+"param": "Linear",
+"spec": "4.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 1,
+"sr": 3,
+"param": "Linear",
+"spec": "40.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 1,
+"sr": 4,
+"param": "Thickness",
+"spec": "1.6 THK.",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 1,
+"sr": 5,
+"param": "Radius",
+"spec": "R 1.6 (x3)",
+"zone": "P1",
+"tol": "",
+"inst": "Vision Inspection System"
+},
+{
+"page_no": 1,
+"sr": 6,
+"param": "Linear",
+"spec": "10",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 1,
+"sr": 7,
+"param": "Linear",
+"spec": "213.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 1,
+"sr": 8,
+"param": "Linear",
+"spec": "206.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 1,
+"sr": 9,
+"param": "Linear",
+"spec": "390.0",
+"zone": "P1",
+"tol": "",
+"inst": "CMM"
+},
+{
+"page_no": 1,
+"sr": 10,
+"param": "Linear",
+"spec": "215.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 1,
+"sr": 11,
+"param": "Linear",
+"spec": "20.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 1,
+"sr": 12,
+"param": "Linear",
+"spec": "10",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 2,
+"sr": 13,
+"param": "Diameter",
+"spec": "O 10.1",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 2,
+"sr": 14,
+"param": "Diameter",
+"spec": "O 10.1",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 2,
+"sr": 15,
+"param": "Linear",
+"spec": "1.6",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 2,
+"sr": 16,
+"param": "Linear",
+"spec": "10.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 2,
+"sr": 17,
+"param": "Linear",
+"spec": "1.6",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 2,
+"sr": 18,
+"param": "Linear",
+"spec": "10",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 2,
+"sr": 19,
+"param": "Thickness",
+"spec": "1.8 THK.",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 2,
+"sr": 20,
+"param": "Thickness",
+"spec": "1.8 THK.",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 2,
+"sr": 21,
+"param": "Linear",
+"spec": "172.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 2,
+"sr": 22,
+"param": "Linear",
+"spec": "47.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 2,
+"sr": 23,
+"param": "Linear",
+"spec": "130 \u00b10.2",
+"zone": "P1",
+"tol": "\u00b10.2",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 2,
+"sr": 24,
+"param": "Linear",
+"spec": "6.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 3,
+"sr": 25,
+"param": "Thickness",
+"spec": "6 THK.",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 3,
+"sr": 26,
+"param": "Linear",
+"spec": "8.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 3,
+"sr": 27,
+"param": "Linear",
+"spec": "150.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 3,
+"sr": 28,
+"param": "Thread",
+"spec": "M8 THRU TAP",
+"zone": "P1",
+"tol": "",
+"inst": "Thread gauge"
+},
+{
+"page_no": 3,
+"sr": 30,
+"param": "Chamfer",
+"spec": "2 X 45\u00b0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 3,
+"sr": 31,
+"param": "Thickness",
+"spec": "1.6 THK.",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 3,
+"sr": 32,
+"param": "Radius",
+"spec": "R 1.6 (x3)",
+"zone": "P1",
+"tol": "",
+"inst": "Vision Inspection System"
+},
+{
+"page_no": 3,
+"sr": 33,
+"param": "Radius",
+"spec": "R 10",
+"zone": "P1",
+"tol": "",
+"inst": "Vision Inspection System"
+},
+{
+"page_no": 3,
+"sr": 34,
+"param": "Chamfer",
+"spec": "2 X 45\u00b0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 3,
+"sr": 35,
+"param": "Linear",
+"spec": "15.3",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 3,
+"sr": 36,
+"param": "Linear",
+"spec": "11",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 4,
+"sr": 37,
+"param": "Linear",
+"spec": "35.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 4,
+"sr": 38,
+"param": "Linear",
+"spec": "20.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 4,
+"sr": 39,
+"param": "Linear",
+"spec": "16.1 (x2)",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 4,
+"sr": 40,
+"param": "Linear",
+"spec": "25.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 4,
+"sr": 41,
+"param": "Linear",
+"spec": "35.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 4,
+"sr": 42,
+"param": "Linear",
+"spec": "9.5",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 4,
+"sr": 43,
+"param": "Chamfer",
+"spec": "2 X 45\u00b0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 4,
+"sr": 44,
+"param": "Linear",
+"spec": "219.4",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 4,
+"sr": 45,
+"param": "Chamfer",
+"spec": "1 X 45\u00b0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 4,
+"sr": 46,
+"param": "Linear",
+"spec": "5.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 4,
+"sr": 47,
+"param": "Linear",
+"spec": "210.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 4,
+"sr": 48,
+"param": "Linear",
+"spec": "172.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 5,
+"sr": 49,
+"param": "Linear",
+"spec": "25.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 5,
+"sr": 50,
+"param": "Linear",
+"spec": "5.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 5,
+"sr": 51,
+"param": "Angle",
+"spec": "53.0\u00b0",
+"zone": "P1",
+"tol": "",
+"inst": "Vision Inspection System"
+},
+{
+"page_no": 5,
+"sr": 52,
+"param": "Linear",
+"spec": "11",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 5,
+"sr": 53,
+"param": "Linear",
+"spec": "8.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 5,
+"sr": 54,
+"param": "Thread",
+"spec": "M10 THRU",
+"zone": "P1",
+"tol": "",
+"inst": "\u2014"
+},
+{
+"page_no": 5,
+"sr": 56,
+"param": "Linear",
+"spec": "172.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 5,
+"sr": 57,
+"param": "Linear",
+"spec": "10.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 5,
+"sr": 58,
+"param": "Linear",
+"spec": "60.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 5,
+"sr": 59,
+"param": "Linear",
+"spec": "14.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 5,
+"sr": 60,
+"param": "Diameter",
+"spec": "O 18.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 6,
+"sr": 61,
+"param": "Thread",
+"spec": "M6 (x2)",
+"zone": "P1",
+"tol": "",
+"inst": "\u2014"
+},
+{
+"page_no": 6,
+"sr": 63,
+"param": "Linear",
+"spec": "1.6",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 6,
+"sr": 64,
+"param": "Linear",
+"spec": "15.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 6,
+"sr": 65,
+"param": "Linear",
+"spec": "25.0 (x2)",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 6,
+"sr": 66,
+"param": "Chamfer",
+"spec": "10 X 45\u00b0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 6,
+"sr": 67,
+"param": "Linear",
+"spec": "11",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 6,
+"sr": 68,
+"param": "Linear",
+"spec": "8.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 6,
+"sr": 69,
+"param": "Linear",
+"spec": "71 \u00b10.15",
+"zone": "P1",
+"tol": "\u00b10.15",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 6,
+"sr": 70,
+"param": "Linear",
+"spec": "85.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 6,
+"sr": 71,
+"param": "Linear",
+"spec": "30.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 6,
+"sr": 72,
+"param": "Linear",
+"spec": "37.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 7,
+"sr": 73,
+"param": "Linear",
+"spec": "15.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 7,
+"sr": 74,
+"param": "Linear",
+"spec": "11",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 7,
+"sr": 75,
+"param": "Linear",
+"spec": "14.0 (x4)",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 7,
+"sr": 76,
+"param": "Linear",
+"spec": "14.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 7,
+"sr": 77,
+"param": "Linear",
+"spec": "30.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 7,
+"sr": 78,
+"param": "Linear",
+"spec": "88.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 7,
+"sr": 79,
+"param": "Linear",
+"spec": "69.5",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 7,
+"sr": 80,
+"param": "Thickness",
+"spec": "6 THK.",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 7,
+"sr": 81,
+"param": "Linear",
+"spec": "37.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 7,
+"sr": 82,
+"param": "Radius",
+"spec": "R 10 (x4)",
+"zone": "P1",
+"tol": "",
+"inst": "Vision Inspection System"
+},
+{
+"page_no": 7,
+"sr": 83,
+"param": "Linear",
+"spec": "112 \u00b10.2",
+"zone": "P1",
+"tol": "\u00b10.2",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 7,
+"sr": 84,
+"param": "Linear",
+"spec": "184.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 8,
+"sr": 85,
+"param": "Linear",
+"spec": "244.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 8,
+"sr": 86,
+"param": "Linear",
+"spec": "142.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 8,
+"sr": 87,
+"param": "Linear",
+"spec": "244.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 8,
+"sr": 88,
+"param": "Linear",
+"spec": "87 \u00b10.2",
+"zone": "P1",
+"tol": "\u00b10.2",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 8,
+"sr": 89,
+"param": "Diameter",
+"spec": "O 12.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 8,
+"sr": 90,
+"param": "Linear",
+"spec": "15.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 8,
+"sr": 91,
+"param": "Chamfer",
+"spec": "5 X 45\u00b0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 8,
+"sr": 92,
+"param": "Radius",
+"spec": "R 10.0 (x4)",
+"zone": "P1",
+"tol": "",
+"inst": "Vision Inspection System"
+},
+{
+"page_no": 8,
+"sr": 93,
+"param": "Linear",
+"spec": "197 \u00b10.2",
+"zone": "P1",
+"tol": "\u00b10.2",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 8,
+"sr": 94,
+"param": "Linear",
+"spec": "15.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 8,
+"sr": 95,
+"param": "Chamfer",
+"spec": "3 X 45\u00b0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 8,
+"sr": 96,
+"param": "Linear",
+"spec": "49.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 9,
+"sr": 97,
+"param": "Linear",
+"spec": "108.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 9,
+"sr": 98,
+"param": "Linear",
+"spec": "59.5",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 9,
+"sr": 99,
+"param": "Thread",
+"spec": "M6 THRU TAP",
+"zone": "P1",
+"tol": "",
+"inst": "Thread gauge"
+},
+{
+"page_no": 9,
+"sr": 101,
+"param": "Linear",
+"spec": "50.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 9,
+"sr": 102,
+"param": "Linear",
+"spec": "30",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 9,
+"sr": 103,
+"param": "Thickness",
+"spec": "8 THK.",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 9,
+"sr": 104,
+"param": "Thickness",
+"spec": "3 THK.",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 9,
+"sr": 105,
+"param": "Linear",
+"spec": "24.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 9,
+"sr": 106,
+"param": "Linear",
+"spec": "40 \u00b10.15",
+"zone": "P1",
+"tol": "\u00b10.15",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 9,
+"sr": 107,
+"param": "Radius",
+"spec": "R 3",
+"zone": "P1",
+"tol": "",
+"inst": "Vision Inspection System"
+},
+{
+"page_no": 9,
+"sr": 108,
+"param": "Linear",
+"spec": "28.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 10,
+"sr": 109,
+"param": "Linear",
+"spec": "13.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 10,
+"sr": 110,
+"param": "Chamfer",
+"spec": "1.5 X 45\u00b0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 10,
+"sr": 111,
+"param": "Angle",
+"spec": "153.0\u00b0",
+"zone": "P1",
+"tol": "",
+"inst": "Vision Inspection System"
+},
+{
+"page_no": 10,
+"sr": 112,
+"param": "Angle",
+"spec": "143.0\u00b0",
+"zone": "P1",
+"tol": "",
+"inst": "Vision Inspection System"
+},
+{
+"page_no": 10,
+"sr": 113,
+"param": "Angle",
+"spec": "127.0\u00b0",
+"zone": "P1",
+"tol": "",
+"inst": "Vision Inspection System"
+},
+{
+"page_no": 10,
+"sr": 114,
+"param": "Linear",
+"spec": "50.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 10,
+"sr": 115,
+"param": "Linear",
+"spec": "857.7",
+"zone": "P1",
+"tol": "",
+"inst": "CMM"
+},
+{
+"page_no": 10,
+"sr": 116,
+"param": "Linear",
+"spec": "744.5",
+"zone": "P1",
+"tol": "",
+"inst": "CMM"
+},
+{
+"page_no": 10,
+"sr": 117,
+"param": "Linear",
+"spec": "429.9",
+"zone": "P1",
+"tol": "",
+"inst": "CMM"
+},
+{
+"page_no": 10,
+"sr": 118,
+"param": "Thickness",
+"spec": "3 THK.",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 10,
+"sr": 119,
+"param": "Angle",
+"spec": "127.0\u00b0",
+"zone": "P1",
+"tol": "",
+"inst": "Vision Inspection System"
+},
+{
+"page_no": 10,
+"sr": 120,
+"param": "Chamfer",
+"spec": "1.5 X 45\u00b0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 11,
+"sr": 121,
+"param": "Radius",
+"spec": "R 3.2 (x2)",
+"zone": "P1",
+"tol": "",
+"inst": "Vision Inspection System"
+},
+{
+"page_no": 11,
+"sr": 122,
+"param": "Linear",
+"spec": "10",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 11,
+"sr": 123,
+"param": "Linear",
+"spec": "60.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+},
+{
+"page_no": 11,
+"sr": 124,
+"param": "Linear",
+"spec": "30.0",
+"zone": "P1",
+"tol": "",
+"inst": "Vernier Caliper"
+}
+]

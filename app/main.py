@@ -19,7 +19,7 @@ from app.checks import evaluate
 from app.database import DATA, database_info, database_url, make_engine, session_factory
 from app.exports import build_csv, build_pdf, build_xlsx, filter_rows
 from app.incoming_export import build_incoming_pdf, build_incoming_xlsx
-from app.incoming_formats import FORMATS, template_rows
+from app.incoming_formats import FORMATS, observation_keys, observation_labels, template_rows
 from app.models import AuthSession, BalloonRow, Base, Client, Instrument, Job, Tablet, Upload, User, utcnow
 from app.ocr_pipeline import (
     anthropic_config,
@@ -974,6 +974,9 @@ def list_report_formats():
             "form_rev": spec.get("form_rev") or "",
             "form_date": spec.get("form_date") or "",
             "note": spec.get("note") or "",
+            "family": spec.get("family") or "incoming",
+            "observation_keys": observation_keys(key),
+            "observation_labels": observation_labels(key),
             "rows": template_rows(key),
         }
         for key, spec in FORMATS.items()

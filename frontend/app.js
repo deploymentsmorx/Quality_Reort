@@ -20,6 +20,7 @@ const state = {
   uploadTarget: "current",
   device: null,
   downloadExport: null,
+  formatSpec: null,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -217,7 +218,7 @@ function renderGrid() {
   let lastSection = "";
   const span = $("grid").tHead.rows[0].cells.length || 10;
   visibleRows().forEach((row) => {
-    if (isIncoming() && row.work_area && row.work_area !== lastSection) {
+    if (isNamedFormat() && row.work_area && row.work_area !== lastSection) {
       lastSection = row.work_area;
       const banner = document.createElement("tr");
       const title = document.createElement("td");
@@ -233,21 +234,22 @@ function renderGrid() {
     const tr = document.createElement("tr");
     tr.dataset.key = row._key;
     tr.className = `result-${row.result}`;
+    const family = state.formatSpec?.family || (isIncoming() ? "incoming" : "");
     const cells = [
       field(row, "balloon_no", "balloon"),
       field(row, "characteristic", "char"),
       field(row, "nominal", "nominal"),
-      field(row, "tol", "tol"),
-      field(row, "instrument", "instrument", "instrumentNames"),
     ];
-    if (state.job?.report_format === "inc520") {
-      ["m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8", "m9", "m10"].forEach((name) => cells.push(field(row, name, "measure")));
-    } else if (isIncoming()) {
-      cells.push(field(row, "m1", "measure"), field(row, "m2", "measure"), field(row, "m3", "measure"), field(row, "m4", "measure"), field(row, "m5", "measure"));
-    } else {
-      cells.push(field(row, "m1", "measure"), field(row, "m2", "measure"));
+    if (family === "mechanical") {
+      cells.push(field(row, "unit", "zone"));
     }
-    cells.push(field(row, "sheet_result", "sheet-result"));
+    cells.push(field(row, "tol", "tol"), field(row, "instrument", "instrument", "instrumentNames"));
+    observationFields().forEach((name) => cells.push(field(row, name, "measure")));
+    if (family === "tmx") {
+      cells.push(field(row, "sheet_result", "sheet-result"));
+    } else if (family !== "mechanical") {
+      cells.push(field(row, "sheet_result", "sheet-result"));
+    }
     tr.append(...cells);
     const result = document.createElement("td");
     result.className = "status";
@@ -344,19 +346,50 @@ function isIncoming() {
   return String(state.job?.report_format || "").startsWith("inc");
 }
 
+function isNamedFormat() {
+  return Boolean(state.job?.report_format);
+}
+
+function observationFields() {
+  const keys = state.formatSpec?.observation_keys;
+  if (keys?.length) return keys;
+  if (state.job?.report_format === "inc520") {
+    return ["m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8", "m9", "m10"];
+  }
+  if (isNamedFormat()) return ["m1", "m2", "m3", "m4", "m5"];
+  return ["m1", "m2"];
+}
+
+async function refreshFormatSpec() {
+  const id = state.job?.report_format;
+  if (!id) {
+    state.formatSpec = null;
+    return;
+  }
+  const formats = await api("/api/report-formats");
+  state.formatSpec = formats.find((item) => item.id === id) || null;
+}
+
 function applyFormatChrome() {
   const incoming = isIncoming();
+  const named = isNamedFormat();
+  const family = state.formatSpec?.family || (incoming ? "incoming" : "");
   $("incomingHead").hidden = !incoming;
   $("reportFormat").value = state.job?.report_format || "";
-  const title = $("reportFormat").selectedOptions[0]?.textContent || "CTQ Inspection report";
+  const title = $("reportFormat").selectedOptions[0]?.textContent || "CTQ inspection report";
   const fixed = document.querySelector(".ctq-fixed");
-  if (fixed) fixed.textContent = incoming ? title : "CTQ Inspection report";
-  const wide = state.job?.report_format === "inc520";
-  const heads = wide
-    ? ["Sl", "Parameter", "Specification", "Tolerance", "Tool", "V1", "V2", "V3", "V4", "V5", "M1", "M2", "M3", "M4", "M5", "Remark", "Status", ""]
-    : incoming
-    ? ["Sl", "Parameter", "Specification", "Tolerance", "Tool", "1", "2", "3", "4", "5", "Remark", "Status", ""]
-    : ["Sl no", "Parameter Description", "Dim", "Tol", "Instrument Used", "Actual (T/W)", "Actual (F/W)", "Result", "Status", ""];
+  if (fixed) fixed.textContent = named ? title : "CTQ inspection report";
+  const labels = state.formatSpec?.observation_labels || [];
+  let heads;
+  if (family === "tmx") {
+    heads = ["Sl no", "Parameter Description", "Dim", "Tol", "Instrument Used", ...labels, "Result", "Status", ""];
+  } else if (family === "mechanical") {
+    heads = ["Sl", "Parameters", "Specification", "Zone", "Tol.", "Instrument", ...labels, "Remarks", "Status", ""];
+  } else if (named && labels.length) {
+    heads = ["Sl", "Parameter", "Specification", "Tolerance", "Tool", ...labels, "Remark", "Status", ""];
+  } else {
+    heads = ["Sl no", "Parameter Description", "Dim", "Tol", "Instrument Used", "Actual (T/W)", "Actual (F/W)", "Result", "Status", ""];
+  }
   const row = $("grid").tHead.rows[0];
   row.replaceChildren();
   heads.forEach((text) => {
@@ -407,6 +440,7 @@ async function openJob(id) {
   fillLists();
   fillJobForm();
   showWork(true);
+  await refreshFormatSpec();
   applyFormatChrome();
   refreshFilters();
   await loadJobs();
@@ -887,18 +921,18 @@ function wire() {
   $("pageFilter").addEventListener("change", () => renderGrid());
   $("areaFilter").addEventListener("change", () => renderGrid());
   $("blankBtn").addEventListener("click", () => {
-    const incoming = isIncoming();
-    const name = incoming ? `${$("reportFormat").selectedOptions[0].textContent}.pdf` : "report.pdf";
-    download(incoming ? "incoming.pdf" : "blank.pdf", name).catch((error) => toast(error.message));
+    const named = isNamedFormat();
+    const name = named ? `${$("reportFormat").selectedOptions[0].textContent}.pdf` : "report.pdf";
+    download(named ? "incoming.pdf" : "blank.pdf", name).catch((error) => toast(error.message));
   });
   $("xlsxBtn").addEventListener("click", () => {
-    const incoming = isIncoming();
-    const name = incoming ? `${$("reportFormat").selectedOptions[0].textContent}.xlsx` : "inspection.xlsx";
-    download(incoming ? "incoming.xlsx" : "export.xlsx", name).catch((error) => toast(error.message));
+    const named = isNamedFormat();
+    const name = named ? `${$("reportFormat").selectedOptions[0].textContent}.xlsx` : "inspection.xlsx";
+    download(named ? "incoming.xlsx" : "export.xlsx", name).catch((error) => toast(error.message));
   });
   $("formatUploadBtn").addEventListener("click", () => {
     if (!$("reportFormat").value) {
-      toast("Choose 935738, 520-004-110, or 71063917032, then upload the pen-filled sheet.");
+      toast("Choose the report format first, then upload the pen-filled sheet.");
       return;
     }
     openUpload("incoming", "current");
@@ -1067,6 +1101,7 @@ async function chooseFormat(id) {
   const formats = await api("/api/report-formats");
   const spec = formats.find((item) => item.id === id);
   if (!spec) return;
+  state.formatSpec = spec;
   state.rows = spec.rows.map((row) => ({ ...row, id: null, _key: `new-${crypto.randomUUID()}` }));
   state.job.part_number = spec.part_number;
   state.job.part_name = spec.part_name;
