@@ -807,13 +807,13 @@ function renderSummary(summary) {
 }
 
 function renderPills() {
-  const pills = $("pills");
-  pills.replaceChildren();
-  const status = state.status;
-  if (!status) return;
-  if (status.database.driver === "postgres") {
-    pills.append(makePill(status.database.label || "Lightsail DB", true));
-  }
+  $("pills").replaceChildren();
+}
+
+function whoLabel(user) {
+  if (user.role === "client_admin") return "Admin";
+  if (user.role === "super_admin") return user.role_label || "Super admin";
+  return user.role_label || user.display_name || user.username;
 }
 
 function makePill(text, good) {
@@ -1124,8 +1124,7 @@ function showApp(user) {
   state.user = user;
   $("loginScreen").hidden = true;
   $("app").hidden = false;
-  const place = user.client_name ? `${user.client_name} · ` : "";
-  $("who").textContent = `${place}${user.role_label}`;
+  $("who").textContent = whoLabel(user);
   $("clientsBtn").hidden = user.role !== "super_admin";
   $("settingsBtn").hidden = user.role !== "super_admin";
   $("usersBtn").hidden = user.role !== "client_admin";

@@ -247,9 +247,7 @@ def index():
 @app.get("/api/status")
 def status():
     key, model, source = anthropic_config()
-    info = database_info(database_url())
     return {
-        "database": info,
         "anthropic": {
             "configured": bool(key),
             "source": source,
