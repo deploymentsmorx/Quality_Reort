@@ -9,9 +9,9 @@ const RESULT_LABEL = {
   na: "-",
 };
 
-/** Works on HTTP (no crypto.randomUUID) and in older WebViews. */
+/** Row keys for the grid — never call randomUUID on HTTP (not a secure context). */
 function newRowKey() {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+  if (typeof window !== "undefined" && window.isSecureContext && typeof crypto?.randomUUID === "function") {
     return crypto.randomUUID();
   }
   return `${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
@@ -1202,7 +1202,11 @@ async function chooseFormat(id) {
   state.dirty = true;
   const formats = await api("/api/report-formats");
   const spec = formats.find((item) => item.id === id);
-  if (!spec) return;
+  if (!spec) {
+    throw new Error(
+      `Format "${id}" is not on the server. Deploy app/html_formats.json and incoming_formats on ie-ctq, then refresh.`,
+    );
+  }
   state.formatSpec = spec;
   state.rows = spec.rows.map((row) => ({ ...row, id: null, _key: `new-${newRowKey()}` }));
   state.job.part_number = spec.part_number;

@@ -119,6 +119,16 @@ with SessionLocal() as session:
     seed(session)
 
 app = FastAPI(title="IE Inspection")
+
+
+@app.middleware("http")
+async def static_no_cache(request: Request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-cache, must-revalidate"
+    return response
+
+
 app.mount("/static", StaticFiles(directory=FRONTEND), name="static")
 
 _actor: ContextVar[dict | None] = ContextVar("actor", default=None)
