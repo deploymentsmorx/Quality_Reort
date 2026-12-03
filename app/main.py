@@ -1045,7 +1045,7 @@ def _export_response(kind: str, job_id: int, scope: str, page: int | None, work_
         if job.get("report_format") not in FORMATS:
             raise HTTPException(status_code=400, detail="Select an incoming format on this job first.")
         fmt = job["report_format"]
-        safe = FORMATS[fmt]["name"].replace(" ", "_")
+        name_base = FORMATS[fmt].get("part_number") or FORMATS[fmt]["name"]
         if kind == "incoming.html":
             if not FORMATS[fmt].get("html_template"):
                 raise HTTPException(status_code=400, detail="This format does not have an HTML template yet.")
@@ -1061,7 +1061,7 @@ def _export_response(kind: str, job_id: int, scope: str, page: int | None, work_
             return Response(
                 content,
                 media_type="text/html; charset=utf-8",
-                headers={"Content-Disposition": f'attachment; filename="{safe}.html"'},
+                headers={"Content-Disposition": f'attachment; filename="{_ascii_download_name(name_base, "html")}"'},
             )
         try:
             if kind == "incoming.pdf" and FORMATS[fmt].get("html_template"):
@@ -1079,7 +1079,11 @@ def _export_response(kind: str, job_id: int, scope: str, page: int | None, work_
             raise HTTPException(status_code=500, detail=f"Could not build report: {exc}") from exc
         ext = "pdf" if kind == "incoming.pdf" else "xlsx"
         media = "application/pdf" if ext == "pdf" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-        return Response(content, media_type=media, headers={"Content-Disposition": f'attachment; filename="{safe}.{ext}"'})
+        return Response(
+            content,
+            media_type=media,
+            headers={"Content-Disposition": f'attachment; filename="{_ascii_download_name(name_base, ext)}"'},
+        )
     if kind == "blank.pdf":
         content = build_pdf(job, rows, instruments, blank_measurements=False, seal_path=_job_seal(job_id))
         return Response(
@@ -1403,3 +1407,9 @@ def _flag(value: str) -> bool:
 def _file_stem(job: dict, scope: str) -> str:
     number = re.sub(r"[^A-Za-z0-9-]+", "-", job.get("job_number") or "job")
     return f"{number}-{scope}"
+
+
+def _ascii_download_name(base: str, ext: str) -> str:
+    """HTTP headers must be latin-1; strip em dashes and other Unicode from filenames."""
+    stem = re.sub(r"[^A-Za-z0-9._-]+", "_", base or "report").strip("._") or "report"
+    return f"{stem}.{ext}" if ext else stem
