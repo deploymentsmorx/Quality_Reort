@@ -18,6 +18,7 @@ from app.auth import PRESET_ROLES, aware, hash_password, header_label, role_labe
 from app.checks import evaluate
 from app.database import DATA, database_info, database_url, make_engine, session_factory
 from app.exports import build_csv, build_pdf, build_xlsx, filter_rows
+from app.html_report import build_incoming_html
 from app.incoming_export import build_incoming_pdf, build_incoming_xlsx
 from app.incoming_formats import FORMATS, observation_keys, observation_labels, template_rows
 from app.models import AuthSession, BalloonRow, Base, Client, Instrument, Job, Tablet, Upload, User, utcnow
@@ -122,7 +123,15 @@ app.mount("/static", StaticFiles(directory=FRONTEND), name="static")
 
 _actor: ContextVar[dict | None] = ContextVar("actor", default=None)
 PUBLIC_API = {"/api/login", "/api/logout", "/api/device", "/api/license/check"}
-EXPORT_KINDS = {"blank.pdf", "export.xlsx", "export.pdf", "export.csv", "incoming.pdf", "incoming.xlsx"}
+EXPORT_KINDS = {
+    "blank.pdf",
+    "export.xlsx",
+    "export.pdf",
+    "export.csv",
+    "incoming.pdf",
+    "incoming.xlsx",
+    "incoming.html",
+}
 EXPORT_LINK_TTL = 600
 _export_links: dict[str, dict] = {}
 
@@ -978,6 +987,7 @@ def list_report_formats():
             "family": spec.get("family") or "incoming",
             "observation_keys": observation_keys(key),
             "observation_labels": observation_labels(key),
+            "html_template": spec.get("html_template") or "",
             "rows": template_rows(key),
         }
         for key, spec in FORMATS.items()
@@ -1018,13 +1028,23 @@ def _export_response(kind: str, job_id: int, scope: str, page: int | None, work_
             media_type="application/pdf",
             headers={"Content-Disposition": f'attachment; filename="{stem}-inspection.pdf"'},
         )
-    if kind in {"incoming.pdf", "incoming.xlsx"}:
+    if kind in {"incoming.pdf", "incoming.xlsx", "incoming.html"}:
         if job.get("report_format") not in FORMATS:
             raise HTTPException(status_code=400, detail="Select an incoming format on this job first.")
+        fmt = job["report_format"]
+        safe = FORMATS[fmt]["name"].replace(" ", "_")
+        if kind == "incoming.html":
+            if not FORMATS[fmt].get("html_template"):
+                raise HTTPException(status_code=400, detail="This format does not have an HTML template yet.")
+            content = build_incoming_html(job, rows)
+            return Response(
+                content,
+                media_type="text/html; charset=utf-8",
+                headers={"Content-Disposition": f'attachment; filename="{safe}.html"'},
+            )
         content = build_incoming_pdf(job, rows) if kind == "incoming.pdf" else build_incoming_xlsx(job, rows)
         ext = "pdf" if kind == "incoming.pdf" else "xlsx"
         media = "application/pdf" if ext == "pdf" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-        safe = FORMATS[job["report_format"]]["name"].replace(" ", "_")
         return Response(content, media_type=media, headers={"Content-Disposition": f'attachment; filename="{safe}.{ext}"'})
     if kind == "blank.pdf":
         content = build_pdf(job, rows, instruments, blank_measurements=False, seal_path=_job_seal(job_id))

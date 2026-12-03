@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Metso Inspection - 935738 Support Deck</title>
+<style>
+:root{--bg:#eef0f3;--paper:#fff;--ink:#111;--line:#222;--mut:#555;--hd:#e8e8e8;--hl:#fff7c2;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1b1d21}}
+body{margin:0;background:var(--bg);font:12px/1.3 Arial,Helvetica,sans-serif;color:var(--ink)}
+.bar{padding:10px 16px;font-size:13px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;color:#ccc;background:#2a2d33}
+.bar button{padding:6px 12px;cursor:pointer}
+.sheet{background:var(--paper);color:var(--ink);margin:16px auto;padding:14px;max-width:1100px;overflow-x:auto;border:1px solid #999}
+h1{text-align:center;font-size:20px;margin:4px 0 8px;letter-spacing:1px}
+table{border-collapse:collapse;width:100%}
+td,th{border:1px solid var(--line);padding:3px 5px;text-align:center;vertical-align:middle}
+td.l,th.l{text-align:left}
+.hd{background:var(--hd);font-weight:bold}
+.sec td{background:var(--hd);font-weight:bold;text-align:left}
+.fill{color:#0a2a9c;font-family:"Comic Sans MS","Segoe Print",cursive;font-size:12px}
+.meta td{text-align:left;font-weight:bold}
+.notes{font-size:10px;margin-top:6px;line-height:1.35}
+.foot{margin-top:8px}.foot td{height:46px;text-align:left;vertical-align:top;font-weight:bold}
+.box{display:inline-block;width:120px;border:1px solid var(--line);padding:2px 4px;margin:1px}
+.sheet{page-break-after:always}
+@media print{body{background:#fff}.bar{display:none}.sheet{margin:0;border:0;max-width:none;padding:0}@page{size:A4 landscape;margin:8mm}}
+</style></head><body>
+<div class="bar"><b>Metso Incoming Inspection Reports</b><span>Everything is editable</span><button onclick="window.print()">Print / Save PDF</button></div>
+<div id="root" contenteditable="true" spellcheck="false"></div>
+<script>
+const VIS=[["A","Surface Finish (Grinding Marks, Material handling Defects etc.)"],["B","Welding Quality (Should be free from Porosity, blow holes, Undercuts, Weld Spatters, slag & Other welding defects)"],["C","Weld Dimensions (Uniformity, Throat/Leg Length)"],["D","Surface Preparation (Verify in process if item offered at primer/painted condition)"],["E","(Primer) DFT"],["F","Colour Appearance, Finishing (Strip Coating), Uniformity of DFT (Paint/Primer flow etc."],["G","Anti Rust on Machined Surface"],["H","Fitup of all child parts check"],["I","Hard Punching"]];
+const NOTES=["1) Submitting the above documents does not absolve the suppliers from providing sound/correct part.","2) Metso reserves the right to ask for other documents also to ensure the correctness of the parts.","3) Metso Inspector reserves the right to check/inspect other dimensions as per Metso Dwg/Standards, engineering standards.","4) Acceptance report of Metso Inspector does not absolve the supplier from the responsibility of supplying the material as per Metso requirement & responsibility of any non-conformance/variation observed at any stage lies with the supplier.","5) All Measuring Instruments using for inspection should be Calibrated from NABL Accredited laboratory (Records should be available during Metso inspection).","6) All material using for item Fabrication should be free from any material defects such as Pitting, Lamination & other material defects.","7) Part no. & vendor Code should be hard punch on job."];
+const R=[
+{part:"520-004-110",rev:"2",lot:"02",name:"SPREADER PLATES SCREEN BOX",date:"23/11/2026",serials:["IE-03","IE-04"],n:5,
+ rows:[["Distance","508","± 3","MT",["507","508"]],["CSK Hole","5 X 45°","±1°","DP",["4.92x45","4.85x45"]],["Distance","131","±2","MT",["132","130"]],["Distance","5","±0.20","VC",["4.92","4.85"]],["Thickness (raw material)","8","(+12.5%, -5%)","VC",["8.28","8.31"]],["Angle (raw material)","45°","±1°","DP",["44.21°","44.07°"]]]},
+{part:"71063917032",rev:"4",lot:"13",name:"BOWL ADAPTER RING",date:"23/11/2026",serials:[],n:13,serialRange:"IE-01 to 13",
+ spec:[["Thickness","40","±5%","VC"],["Chamfer","3 X 45°","±1","VC"],["Diameter","Ø820","±1","VC"],["Dimension","40","±2","MT"],["Flatness","-","-","Straight beam"],["Outer diameter","Ø930","±1","VC"],["Hole PCD","Ø890","±0.80","VC"],["Dimension","64-66","-","MT"],["Dimension","40","±2","MT"],["Dimension","25","±2","MT"],["Angle","40°","±1°","Template control"],["Angle","2 x 180°","±1°","Template control"],["Dimension","407","±0.80","VC"],["Angle","30°","±1°","Template control"],["Angle","120°","±1°","Template control"],["Angle","30°","±1°","Template control"],["Hole PCD","Ø890","±0.80","VC"]],
+ S:[["40.20","3x45","820.30","40","2","930.24","890.14","65","41","26","OK","OK","407.42","OK","OK","OK","890.15"],["40.15","3x45","820.42","42","2","930.20","890.06","64","41","25","OK","OK","407.54","OK","OK","OK","890.21"],["40.22","3x45","820.06","41","2","930.42","890.26","66","40","25","OK","OK","407.26","OK","OK","OK","890.24"],["40.24","3x45","820.11","41","3","930.20","890.24","65","41","25","OK","OK","407.12","OK","OK","OK","890.30"],["40.20","3x45","820.21","40","2","930.15","890.15","64","41","26","OK","OK","407.18","OK","OK","OK","890.19"],["40.21","3x45","820.45","41","2","930.15","890.31","64","41","25","OK","OK","407.15","OK","OK","OK","890.31"],["40.07","3x45","820.12","40","2","920.26","890.11","65","40","26","OK","OK","406.94","OK","OK","OK","890.11"],["40.17","3x45","820.60","42","1","930.17","890.19","64","42","25","OK","OK","407.14","OK","OK","OK","890.16"],["40.24","3x45","820.15","41","1","920.24","890.20","66","41","25","OK","OK","407.32","OK","OK","OK","890.24"],["40.25","3x45","820.06","40","2","920.11","890.31","66","40","25","OK","OK","407.25","OK","OK","OK","890.26"],["40.10","3x45","820.32","42","2","930.24","890.16","65","41","26","OK","OK","407.19","OK","OK","OK","890.15"],["40.07","3x45","820.45","41","2","930.26","890.21","65","41","24","OK","OK","407.20","OK","OK","OK","890.02"],["40.21","3x45","820.26","41","1","930.15","890.14","64","41","25","OK","OK","407.16","OK","OK","OK","890.32"]]},
+{part:"935738",rev:"A",lot:"3",name:"SUPPORT DECK",date:"21/11/2026",serials:["IE-82","IE-83","IE-84"],n:5,
+ rows:[
+ [751,3,"MT",[753,750,751]],[268,1,"VC/MT",[267,269,268]],[263,2,"VC",[264,263,264]],[619,3,"MT",[620,618,620]],[276,1,"VC/MT",[275,276,276]],[268,1,"VC/MT",[269,268,268]],[40,2,"MT",[41,42,41]],[257,2,"MT",[256,257,257]],[257,2,"VC",[256,256,257]],[40,2,"MT",[40,41,41]],[91,2,"MT",[92,91,91]],[18,1,"VC/MT",[19,18,18]],[719,3,"VC",[720,721,719]],[882,"0.50","VC",["882.31","881.84","882.0"]],[156,2,"MT",[157,155,156]],[144,2,"MT",[145,144,143]],[10,1,"VC/MT",["10.10","10.0","10.0"]],[161,2,"MT",[162,161,161]],[99,2,"MT",[99,98,98]],[2,1,"VC",["2.26","2.29","2.16"]],[13,1,"VC",["13.40","13.20","13.45"]],[306,2,"MT",[306,305,305]],[264,2,"MT",[265,263,265]],[10,1,"VC/MT",[10,10,10]],[85,2,"MT",[85,86,85]],[66,2,"MT",[66,66,67]],[4,1,"VC",["4.21","4.18","4.30"]],[5,1,"VC",["5.06","5.20","5.24"]],[32,2,"MT",[34,33,33]],[78,2,"MT",[79,77,79]],[161,2,"MT",[162,160,161]],[929,3,"MT",[930,929,931]],[12,1,"VC/MT",[12,11,12]],[253,2,"MT",[254,254,253]],[109,2,"MT",[110,109,109]],[89,2,"MT",[90,88,89]],[96,2,"MT",[96,95,95]],[131,2,"MT",[132,131,131]],[265,2,"MT",[264,266,265]],[399,2,"MT",[398,400,400]],[428,3,"MT",[427,424,425]],[628,3,"MT",[628,627,628]],[1318,4,"MT",[1319,1320,1317]],[1092,4,"MT",[1094,1093,1092]],[129,2,"MT",[130,129,130]],[76,2,"MT",[77,76,77]],[2,1,"VC/MT",["2.06","2.31","2.42"]],[10,1,"VC/MT",[10,10,10]],[96,2,"MT",[98,100,98]],[35,2,"MT",[35,36,35]],[6,1,"VC",["6.22","6.11","6.22"]],[6,1,"VC",["5.98","5.96","6.20"]]]}
+];
+function build(r){
+ let rows=r.rows, ns=r.n, ser=r.serials, rng=r.serialRange||("IE-"+ser[0].slice(3)+" to "+ser[ser.length-1].slice(3));
+ // normalise
+ if(r.spec){rows=r.spec.map((s,i)=>[...s,r.S.map(x=>x[i])]);ns=13;ser=r.S.map((_,i)=>"IE-"+String(i+1).padStart(2,"0"));rows=rows.map(x=>[x[0],x[1],x[2],x[3],x[4]]);}
+ else if(r.part==="935738"){rows=rows.map(x=>["Dimension",x[0],"±"+x[1],x[2],x[3]]);}
+ const E=(t,c)=>`<td${c?` class="${c}"`:""} contenteditable>${t??""}</td>`;
+ const cols=ns*2;
+ let h=`<div class="sheet"><h1>INCOMING INSPECTION REPORT</h1>
+ <table class="meta"><tr><td colspan="3">Metso India Pvt. Ltd., Alwar</td><td colspan="${cols-2}" class="l">PART NAME : ${r.name}</td><td colspan="2">DATE : <span class="fill" contenteditable>${r.date}</span></td></tr>
+ <tr><td colspan="3">PART/ Drg. NO : ${r.part} &nbsp; REV : ${r.rev}</td><td colspan="${cols-2}">Customer Name :- Metso India Pvt Ltd</td><td colspan="2">GRN NO. (Filled by Metso): <span contenteditable></span></td></tr>
+ <tr><td colspan="3">PO No: <span contenteditable></span></td><td colspan="${cols-2}">SAMPLE SIZE : 100% checked by vendor</td><td colspan="2">Supplier Name: <span class="fill">Ingenious Engineering Pvt Ltd</span></td></tr>
+ <tr><td colspan="3">LOT SIZE : <span class="fill" contenteditable>${r.lot}</span></td><td colspan="${cols-2}">Serial no.: <span class="fill">${rng}</span></td><td colspan="2"></td></tr></table>
+ <table><tr class="hd"><th rowspan="2" style="width:30px">Sr</th><th rowspan="2" class="l">Parameters</th><th rowspan="2">Specification</th><th rowspan="2">Tolerance</th><th rowspan="2">Measuring Tool</th><th colspan="${ns}">MEASUREMENT OBSERVATION (VENDOR)</th><th colspan="${ns}">MEASUREMENT OBSERVATION (METSO)</th><th rowspan="2">Remark</th></tr><tr class="hd">`;
+ for(let i=0;i<ns;i++)h+=`<th>${i+1}</th>`;for(let i=0;i<ns;i++)h+=`<th>${i+1}</th>`;h+="</tr>";
+ h+=`<tr class="sec"><td colspan="${cols+6}">1. Visual appearance</td></tr>`;
+ VIS.forEach(v=>{h+=`<tr><td>${v[0]}</td><td class="l" colspan="4">${v[1]}</td>`+`<td contenteditable></td>`.repeat(cols)+`<td contenteditable></td></tr>`});
+ h+=`<tr class="sec"><td colspan="${cols+6}">2. Item Dimensions &nbsp;<span style="font-weight:normal">Note - General Tolerances taken from N11477752 &amp; Assembly Requirement (VC-Vernier Caliper, BP-Bevel protector, TG-Thread gauge, MT-Measuring Tape, WG-Weld gauge, RG-Radius Gauge)</span></td></tr>`;
+ rows.forEach((x,i)=>{
+  let vals=r.spec?r.S.map(s=>s[i]):x[4]; let toolCell=x[3];
+  h+=`<tr><td>${i+1}</td>${E(x[0],"l")}${E(x[1])}${E(x[2])}${E(toolCell)}`;
+  for(let k=0;k<ns;k++)h+=E(vals[k]??"","fill");
+  for(let k=0;k<ns;k++)h+=E("");
+  h+=E("")+"</tr>";});
+ h+=`<tr class="sec"><td colspan="${cols+6}">3. Raw Material &nbsp;&nbsp; 1) &nbsp; 2) &nbsp; 3)</td></tr><tr><td colspan="5" class="l">Status after self verification of TC's as per STD / N Doc</td>${E("","")}`.replace(/<td contenteditable><\/td>$/,"")+`<td colspan="${cols+1}" contenteditable></td></tr></table>`;
+ h+=`<div class="notes"><b>General Notes:</b><br>${NOTES.join("<br>")}</div>
+ <table class="foot"><tr><td style="width:30%">PREPARED BY<br><span class="fill">Ingenious Engineering Quality Control</span></td><td style="width:20%">APPROVED BY</td><td style="width:20%">MP-STR-FRM-04 &nbsp; REV.02<br>19 NOV. 2019</td><td><span class="box">☐ ACCEPTED</span><span class="box">☐ REJECTED</span><br><span class="box">☐ ACCEPTED ON DEVIATION</span><span class="box">☐ ACCEPTED ON TEMPORARY DEVIATION</span></td></tr></table></div>`;
+ return h;
+}
+document.getElementById("root").innerHTML=build(R[2]);
+</script></body></html>

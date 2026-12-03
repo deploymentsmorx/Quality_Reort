@@ -354,6 +354,10 @@ function isNamedFormat() {
   return Boolean(state.job?.report_format);
 }
 
+function usesHtmlTemplate() {
+  return Boolean(state.formatSpec?.html_template);
+}
+
 function observationFields() {
   const keys = state.formatSpec?.observation_keys;
   if (keys?.length) return keys;
@@ -945,7 +949,12 @@ function wire() {
   $("areaFilter").addEventListener("change", () => renderGrid());
   $("blankBtn").addEventListener("click", () => {
     const named = isNamedFormat();
-    const name = named ? `${$("reportFormat").selectedOptions[0].textContent}.pdf` : "report.pdf";
+    const label = $("reportFormat").selectedOptions[0]?.textContent || "report";
+    if (named && usesHtmlTemplate()) {
+      download("incoming.html", `${label}.html`).catch((error) => toast(error.message));
+      return;
+    }
+    const name = named ? `${label}.pdf` : "report.pdf";
     download(named ? "incoming.pdf" : "blank.pdf", name).catch((error) => toast(error.message));
   });
   $("xlsxBtn").addEventListener("click", () => {

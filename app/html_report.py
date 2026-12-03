@@ -1,0 +1,255 @@
+"""Filled inspection report HTML matching the editable template files."""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+from pathlib import Path
+
+from app.html_format_loader import _pack, template_path
+from app.incoming_formats import FORMATS, observation_keys
+
+_ROOT = Path(__file__).resolve().parent.parent
+_RENDER = _ROOT / "scripts" / "render_filled_report.mjs"
+
+
+def _job(job) -> dict:
+    if isinstance(job, dict):
+        return job
+    return {
+        "part_number": job.part_number,
+        "part_name": job.part_name,
+        "revision": job.revision,
+        "customer": job.customer,
+        "supplier_name": job.supplier_name,
+        "report_date": job.report_date,
+        "serial_number": job.serial_number,
+        "doc_number": job.doc_number,
+        "po_number": getattr(job, "po_number", "") or "",
+        "grn_number": getattr(job, "grn_number", "") or "",
+        "sample_size": getattr(job, "sample_size", "") or "",
+        "lot_size": getattr(job, "lot_size", "") or "",
+        "inspection_result": getattr(job, "inspection_result", "") or "",
+        "prepared_by": getattr(job, "prepared_by", "") or "",
+        "approved_by": getattr(job, "approved_by", "") or "",
+        "report_format": getattr(job, "report_format", "") or "",
+        "company_name": getattr(job, "company_name", "") or "",
+        "job_number": getattr(job, "job_number", "") or "",
+        "material": getattr(job, "material", "") or "",
+        "finish_treatment": getattr(job, "finish_treatment", "") or "",
+        "mass": getattr(job, "mass", "") or "",
+        "work_order": getattr(job, "work_order", "") or "",
+    }
+
+
+def _ordered(rows: list[dict]) -> list[dict]:
+    return sorted(rows, key=lambda row: int(row.get("sort_index") or 0))
+
+
+def _text(row: dict, key: str) -> str:
+    return str(row.get(key) or "").strip()
+
+
+def _fill_metso_record(record: dict, job: dict, rows: list[dict], kind: str) -> dict:
+    import copy
+
+    data = copy.deepcopy(record)
+    data["date"] = job.get("report_date") or data.get("date") or ""
+    data["lot"] = job.get("lot_size") or data.get("lot") or ""
+    if job.get("revision"):
+        data["rev"] = job["revision"]
+    _KEYS = observation_keys(kind)
+    dim_rows = [row for row in rows if str(row.get("work_area") or "").startswith("2.")]
+    vis_rows = [row for row in rows if str(row.get("work_area") or "").startswith("1.")]
+    index = 0
+
+    if data.get("spec"):
+        n = len(_KEYS)
+        samples: list[list[str]] = [[] for _ in range(n)]
+        for row in dim_rows:
+            for sample_i in range(n):
+                samples[sample_i].append(_text(row, f"m{sample_i + 1}"))
+        data["S"] = samples
+        data.pop("serialRange", None)
+        data["serialRange"] = job.get("serial_number") or data.get("serialRange") or ""
+    elif str(data.get("part")) == "935738":
+        out = []
+        for row in dim_rows:
+            n = int(data["n"])
+            vals = [_text(row, f"m{i}") for i in range(1, n + 1)]
+            base = record["rows"][index] if index < len(record["rows"]) else [row.get("nominal"), "", row.get("instrument"), []]
+            out.append([base[0], base[1], base[2], vals])
+            index += 1
+        data["rows"] = out
+    else:
+        out = []
+        for row in dim_rows:
+            n = int(data["n"])
+            vendor = [_text(row, f"m{i}") for i in range(1, min(n, len(_KEYS)) + 1)]
+            metso = []
+            if len(_KEYS) > n:
+                metso = [_text(row, f"m{i}") for i in range(n + 1, n + 1 + n)]
+            combined = vendor + metso
+            out.append(
+                [
+                    _text(row, "characteristic").split("  ", 1)[-1] if row.get("characteristic") else "",
+                    row.get("nominal") or "",
+                    row.get("tol_text") or "",
+                    row.get("instrument") or "",
+                    combined,
+                ]
+            )
+        if out:
+            data["rows"] = out
+    if vis_rows:
+        pass  # visual cells remain blank in export unless explicitly captured later
+    if job.get("serial_number"):
+        data["serials"] = [part.strip() for part in job["serial_number"].split(",") if part.strip()]
+    return data
+
+
+def _fill_tmx(pack: dict, job: dict, rows: list[dict]) -> dict:
+    import copy
+
+    header = copy.deepcopy(pack["header"])
+    header["supplier"] = job.get("supplier_name") or header.get("supplier") or ""
+    header["date"] = job.get("report_date") or header.get("date") or ""
+    header["sl"] = job.get("serial_number") or header.get("sl") or ""
+    pages = copy.deepcopy(pack["pages"])
+    by_sl: dict[str, dict] = {}
+    for row in rows:
+        token = str(row.get("characteristic") or "").strip()
+        sl = token.split()[0] if token else ""
+        if sl:
+            by_sl[sl] = row
+    for page in pages:
+        for item in page:
+            if item.get("sec") is not None:
+                continue
+            sl = str(item.get("sl") or "")
+            hit = by_sl.get(sl)
+            if not hit:
+                continue
+            item["a"] = _text(hit, "m1") or item.get("a", "")
+            item["b"] = _text(hit, "m2") or item.get("b", "")
+            item["r"] = _text(hit, "sheet_result") or item.get("r", "")
+    return {"header": header, "pages": pages}
+
+
+def _fill_tata(pack: dict, job: dict, rows: list[dict]) -> dict:
+    import copy
+
+    header = copy.deepcopy(pack["header"])
+    header["loc"] = job.get("company_name") or header.get("loc") or ""
+    header["supplier"] = job.get("supplier_name") or header.get("supplier") or ""
+    header["drg"] = job.get("part_number") or header.get("drg") or ""
+    header["desc"] = job.get("part_name") or header.get("desc") or ""
+    header["raw"] = job.get("material") or header.get("raw") or ""
+    header["fin"] = job.get("finish_treatment") or header.get("fin") or ""
+    header["qty"] = job.get("mass") or header.get("qty") or ""
+    header["lot"] = job.get("lot_size") or header.get("lot") or ""
+    header["sample"] = job.get("sample_size") or header.get("sample") or ""
+    header["po"] = job.get("po_number") or header.get("po") or ""
+    header["irn"] = job.get("doc_number") or header.get("irn") or ""
+    header["date"] = job.get("report_date") or header.get("date") or ""
+    header["wo"] = job.get("work_order") or header.get("wo") or ""
+    header["part"] = job.get("serial_number") or header.get("part") or ""
+
+    sheets = copy.deepcopy(pack["sheets"])
+    row_map = {int(row.get("sort_index") or 0): row for row in rows}
+    cursor = 0
+    for sheet in sheets:
+        for item in sheet.get("rows") or []:
+            hit = row_map.get(cursor)
+            cursor += 1
+            if not hit:
+                item["v"] = ""
+                continue
+            item["v"] = _text(hit, "m1")
+            if hit.get("instrument_id"):
+                item["id"] = hit["instrument_id"]
+    return {"header": header, "sheets": sheets}
+
+
+def _payload(kind: str, job: dict, rows: list[dict]) -> dict:
+    pack = _pack()
+    spec = FORMATS[kind]
+    ordered = _ordered(rows)
+    if spec.get("html_kind") == "metso":
+        record = pack[kind]["record"]
+        return {
+            "kind": "metso",
+            "index": spec.get("html_index", 0),
+            "record": _fill_metso_record(record, job, ordered, kind),
+        }
+    if spec.get("html_kind") == "tmx":
+        return {"kind": "tmx", **_fill_tmx(pack["tmx150"], job, ordered)}
+    if spec.get("html_kind") == "tata":
+        return {"kind": "tata", **_fill_tata(pack["tata_mechanical"], job, ordered)}
+    raise ValueError(f"Format {kind} is not backed by an HTML template.")
+
+
+def build_incoming_html(job, rows: list[dict]) -> bytes:
+    meta = _job(job)
+    kind = meta.get("report_format") or ""
+    if kind not in FORMATS or not FORMATS[kind].get("html_template"):
+        raise ValueError("Select a report format that uses an HTML template.")
+    template = template_path(FORMATS[kind]["html_template"])
+    if not template.is_file():
+        raise FileNotFoundError(f"Missing template {template.name}")
+
+    payload = {
+        "templatePath": str(template.resolve()),
+        "payload": _payload(kind, meta, rows),
+    }
+    if _RENDER.is_file():
+        proc = subprocess.run(
+            ["node", str(_RENDER)],
+            input=json.dumps(payload),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            cwd=str(_ROOT),
+            timeout=120,
+            check=False,
+        )
+        if proc.returncode == 0 and proc.stdout.strip():
+            return proc.stdout.encode("utf-8")
+    return _fallback_html(template.read_text(encoding="utf-8"), payload["payload"])
+
+
+def _fallback_html(template: str, data: dict) -> bytes:
+    """Embed data and auto-render when Node is unavailable."""
+    blob = json.dumps(data, ensure_ascii=False)
+    inject = f"""
+const __PAYLOAD__ = {blob};
+if (__PAYLOAD__.kind === 'metso') {{
+  const idx = __PAYLOAD__.index ?? 0;
+  R = [__PAYLOAD__.record];
+  document.getElementById('root').innerHTML = build(R[idx]);
+}} else if (__PAYLOAD__.kind === 'tmx') {{
+  HEADER = __PAYLOAD__.header;
+  PAGES = __PAYLOAD__.pages;
+  document.getElementById('root').innerHTML = PAGES.map(rows => {{
+    let h = `<div class="sheet"><table><tr><td colspan="8" style="font-size:16px">TLD Maini GSE Pvt. Ltd.</td></tr><tr><td colspan="8" class="c"><b>Inspection report</b></td></tr>
+ <tr><td colspan="2">Supplier</td><td colspan="2">${{HEADER.supplier}}</td><td>Date</td><td colspan="3" class="fill">${{HEADER.date}}</td></tr>
+ <tr><td colspan="2">Drawing Number</td><td colspan="2">${{HEADER.drg}}</td><td>SI no</td><td colspan="3" class="fill">${{HEADER.sl}}</td></tr>
+ <tr><td colspan="2">Title</td><td colspan="6">${{HEADER.title}}</td></tr>
+ <tr class="hd c"><td rowspan="2">SI no</td><td rowspan="2">Parameter Description</td><td colspan="2">Design Spec.</td><td rowspan="2">Instrument Used</td><td>Actual Dimension</td><td>Actual Dimension</td><td rowspan="2">Result</td><td rowspan="2">Remarks</td></tr>
+ <tr class="hd c"><td>Dim</td><td>Tol</td><td>(Tack Welding)</td><td>(Full Welding)</td></tr>`;
+    rows.forEach(r => {{ h += r.sec !== undefined ? `<tr class="sec"><td colspan="9">${{r.sec}}</td></tr>` : `<tr><td class="c">${{r.sl??''}}</td><td>${{r.p??''}}</td><td class="c">${{r.d??''}}</td><td class="c">${{r.t??''}}</td><td class="c">${{r.i??''}}</td><td class="fill">${{r.a??''}}</td><td class="fill">${{r.b??''}}</td><td class="fill">${{r.r??''}}</td><td></td></tr>`; }});
+    return h + `<tr><td colspan="9" style="height:26px">Inspected By</td></tr><tr><td colspan="9" style="height:26px">Approved By</td></tr><tr><td colspan="9" style="height:40px;vertical-align:top">Comments-</td></tr></table></div>`;
+  }}).join('');
+}} else if (__PAYLOAD__.kind === 'tata') {{
+  H = __PAYLOAD__.header;
+  SHEETS = __PAYLOAD__.sheets;
+  if (typeof document !== 'undefined' && typeof build !== 'undefined') {{
+    document.getElementById('root').innerHTML = build({{}});
+  }}
+}}
+"""
+    text = re.sub(r"document\.getElementById\([^)]+\)[^;]*;", "", template)
+    text = text.replace("</script>", f"{inject}\n</script>")
+    text = re.sub(r'<div class="bar">[\s\S]*?</div>', "", text, count=1)
+    return text.encode("utf-8")
