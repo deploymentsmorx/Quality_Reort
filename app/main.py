@@ -990,8 +990,10 @@ def list_report_formats():
             "html_template": spec.get("html_template") or "",
             "rows": template_rows(key),
         }
-        for key, spec in FORMATS.items()
-        if spec.get("html_template")
+        for key, spec in sorted(
+            ((key, spec) for key, spec in FORMATS.items() if spec.get("html_template")),
+            key=lambda item: (item[1].get("company") or "", item[1].get("name") or ""),
+        )
     ]
 
 

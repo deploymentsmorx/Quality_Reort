@@ -140,7 +140,7 @@ def html_format_specs() -> dict[str, dict]:
 
     r520 = pack["inc520"]["record"]
     specs["inc520"] = {
-        "name": "520-004-110 SPREADER PLATES SCREEN BOX",
+        "name": "Metso India — 520-004-110 Spreader Plates Screen Box",
         "family": "incoming",
         "title": "INCOMING INSPECTION REPORT",
         "company": "Metso India Pvt. Ltd., Alwar",
@@ -156,7 +156,7 @@ def html_format_specs() -> dict[str, dict]:
 
     r710 = pack["inc710639"]["record"]
     specs["inc710639"] = {
-        "name": "71063917032 BOWL ADAPTER RING",
+        "name": "Metso India — 71063917032 Bowl Adapter Ring",
         "family": "incoming",
         "title": "INCOMING INSPECTION REPORT",
         "company": "Metso India Pvt. Ltd., Alwar",
@@ -172,7 +172,7 @@ def html_format_specs() -> dict[str, dict]:
 
     r935 = pack["inc935738"]["record"]
     specs["inc935738"] = {
-        "name": "935738 SUPPORT DECK",
+        "name": "Metso India — 935738 Support Deck",
         "family": "incoming",
         "title": "INCOMING INSPECTION REPORT",
         "company": "Metso India Pvt. Ltd. Alwar",
@@ -189,7 +189,7 @@ def html_format_specs() -> dict[str, dict]:
 
     header = pack["tmx150"]["header"]
     specs["tmx150"] = {
-        "name": "TMX150 COMMON CAB Chassis TMX150 Engine",
+        "name": "TLD Maini GSE — TMX150 Chassis (1142614 L1)",
         "family": "tmx",
         "title": "Inspection report",
         "company": "TLD Maini GSE Pvt. Ltd.",
@@ -204,7 +204,7 @@ def html_format_specs() -> dict[str, dict]:
 
     header = pack["tata_mechanical"]["header"]
     specs["tata_mechanical"] = {
-        "name": "TATA ADVANCED SYSTEMS",
+        "name": "TATA ADVANCED SYSTEMS — Locking Cyl Mtg Bracket",
         "family": "mechanical",
         "format": "tata",
         "title": "INSPECTION REPORT - Mechanical",

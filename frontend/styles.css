@@ -159,7 +159,10 @@ aside {
   border: 1px solid var(--line);
   border-radius: 4px;
   background: var(--sheet);
+  max-width: 100%;
 }
+.format-side optgroup { font-weight: 600; color: var(--ink); }
+.format-side option { font-weight: 400; white-space: normal; }
 #sidebarUploadBtn { width: 100%; margin-bottom: 0.65rem; }
 #work.no-ctq-header #jobForm { display: none; }
 aside input[type="search"] {

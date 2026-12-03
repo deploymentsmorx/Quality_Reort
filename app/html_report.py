@@ -7,6 +7,7 @@ import re
 import subprocess
 from pathlib import Path
 
+from app.html_export_trim import rows_for_export
 from app.html_format_loader import _pack, template_path
 from app.incoming_formats import FORMATS, observation_keys
 
@@ -87,6 +88,9 @@ def _fill_metso_record(record: dict, job: dict, rows: list[dict], kind: str) -> 
         for row in dim_rows:
             for sample_i in range(n):
                 samples[sample_i].append(_text(row, f"m{sample_i + 1}"))
+        if len(dim_rows) < len(data.get("spec") or []):
+            data["spec"] = data["spec"][: len(dim_rows)]
+        samples = [col[: len(dim_rows)] for col in samples]
         data["S"] = samples
         data.pop("serialRange", None)
         data["serialRange"] = job.get("serial_number") or data.get("serialRange") or ""
@@ -159,7 +163,25 @@ def _fill_tmx(pack: dict, job: dict, rows: list[dict]) -> dict:
             item["a"] = _text(hit, "m1") or item.get("a", "")
             item["b"] = _text(hit, "m2") or item.get("b", "")
             item["r"] = _text(hit, "sheet_result") or item.get("r", "")
+    pages = _prune_tmx_pages(pages)
     return {"header": header, "pages": pages}
+
+
+def _prune_tmx_pages(pages: list[list[dict]]) -> list[list[dict]]:
+    cleaned: list[list[dict]] = []
+    for page in pages:
+        kept: list[dict] = []
+        for item in page:
+            if item.get("sec") is not None:
+                kept.append(item)
+                continue
+            if any(str(item.get(key) or "").strip() for key in ("a", "b", "r")):
+                kept.append(item)
+        while kept and kept[-1].get("sec") is not None:
+            kept.pop()
+        if any(item.get("sec") is None for item in kept):
+            cleaned.append(kept)
+    return cleaned or pages
 
 
 def _fill_tata(pack: dict, job: dict, rows: list[dict]) -> dict:
@@ -197,13 +219,23 @@ def _fill_tata(pack: dict, job: dict, rows: list[dict]) -> dict:
             item["v"] = _text(hit, "m1")
             if hit.get("instrument_id"):
                 item["id"] = hit["instrument_id"]
+    sheets = _prune_tata_sheets(sheets)
     return {"header": header, "sheets": sheets}
+
+
+def _prune_tata_sheets(sheets: list[dict]) -> list[dict]:
+    out: list[dict] = []
+    for sheet in sheets:
+        rows = [item for item in sheet.get("rows") or [] if str(item.get("v") or "").strip()]
+        if rows:
+            out.append({"rows": rows})
+    return out or sheets
 
 
 def _payload(kind: str, job: dict, rows: list[dict]) -> dict:
     pack = _pack()
     spec = FORMATS[kind]
-    ordered = _ordered(rows)
+    ordered = rows_for_export(_ordered(rows), kind)
     if spec.get("html_kind") == "metso":
         record = pack[kind]["record"]
         return {
@@ -220,15 +252,14 @@ def _payload(kind: str, job: dict, rows: list[dict]) -> dict:
 
 def _inject_pdf_styles(html: str, kind: str) -> str:
     family = FORMATS.get(kind, {}).get("family") or ""
-    if family == "incoming" or kind == "inc710639":
-        page = "A3 landscape"
-        table_font = "7.5pt"
-    elif family == "tmx":
-        page = "A4 landscape"
-        table_font = "8pt"
-    else:
-        page = "A4 portrait"
-        table_font = "8.5pt"
+    profiles = {
+        "inc710639": ("A3 landscape", "5.5pt"),
+        "inc935738": ("A3 landscape", "6pt"),
+        "inc520": ("A3 landscape", "7pt"),
+        "tmx150": ("A4 landscape", "7.5pt"),
+        "tata_mechanical": ("A4 portrait", "8pt"),
+    }
+    page, table_font = profiles.get(kind, ("A3 landscape" if family == "incoming" else "A4", "8pt"))
     patch = f"""
 <style id="ie-pdf-fit">
 @page {{ size: {page}; margin: 6mm; }}
@@ -259,7 +290,7 @@ def _pdf_page_rect(kind: str):
         full = fitz.paper_rect("a4-l")
     else:
         full = fitz.paper_rect("a4")
-    inset = 16
+    inset = 10
     content = full + (inset, inset, -inset, -inset)
     return full, content
 

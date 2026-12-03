@@ -1150,7 +1150,21 @@ async function loadFormatOptions() {
   placeholder.disabled = true;
   placeholder.selected = !current;
   select.append(placeholder);
-  listed.forEach((item) => select.append(new Option(item.name, item.id)));
+  const byCompany = new Map();
+  listed.forEach((item) => {
+    const company = item.company || "Inspection reports";
+    if (!byCompany.has(company)) byCompany.set(company, []);
+    byCompany.get(company).push(item);
+  });
+  for (const [company, items] of byCompany) {
+    const group = document.createElement("optgroup");
+    group.label = company;
+    items.forEach((item) => {
+      const label = item.part_name ? `${item.part_number} — ${item.part_name}` : item.name;
+      group.append(new Option(label, item.id));
+    });
+    select.append(group);
+  }
   select.value = [...select.options].some((option) => option.value === current) ? current : "";
 }
 
