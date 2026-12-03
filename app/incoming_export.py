@@ -36,6 +36,7 @@ def _job(job) -> dict:
         "prepared_by": getattr(job, "prepared_by", "") or "",
         "approved_by": getattr(job, "approved_by", "") or "",
         "report_format": getattr(job, "report_format", "") or "",
+        "company_name": getattr(job, "company_name", "") or "",
     }
 
 
@@ -58,8 +59,10 @@ def _render(job, rows: list[dict], excel: bool) -> bytes:
     keys = observation_keys(kind)
     labels = observation_labels(kind)
     ordered = sorted(rows, key=lambda row: int(row.get("sort_index") or 0))
+    form_line = " ".join(part for part in (spec.get("form_no"), spec.get("form_rev"), spec.get("form_date")) if part)
+    company_line = (meta.get("company_name") or spec.get("company") or "").strip()
+    report_title = (spec.get("title") or "INSPECTION REPORT").strip()
     header = [
-        ["Company", spec["company"], "Form", " ".join(part for part in (spec.get("form_no"), spec.get("form_rev"), spec.get("form_date")) if part)],
         ["Part / Drg No", meta.get("part_number") or spec["part_number"], "PO No.", meta.get("po_number") or ""],
         ["Rev No.", meta.get("revision") or "", "Lot size", meta.get("lot_size") or ""],
         ["Part name", meta.get("part_name") or spec["part_name"], "Serial No.", meta.get("serial_number") or ""],
@@ -119,11 +122,11 @@ def _render(job, rows: list[dict], excel: bool) -> bytes:
         [f"Prepared By: {meta.get('prepared_by') or ''}", "", "", "", "", f"Approved By: {meta.get('approved_by') or ''}"],
     ]
     if excel:
-        return _xlsx(f"{spec['title']} — {spec['name']}", header, table_head, body, footer)
-    return _pdf(f"{spec['title']} — {spec['name']}", header, table_head, body, footer)
+        return _xlsx(report_title, company_line, form_line, header, table_head, body, footer)
+    return _pdf(report_title, company_line, form_line, header, table_head, body, footer)
 
 
-def _pdf(title: str, header: list, table_head: list, body: list, footer: list) -> bytes:
+def _pdf(report_title: str, company: str, form_line: str, header: list, table_head: list, body: list, footer: list) -> bytes:
     """Same boxed report as the Quality sheet, with the printed format and the uploaded pen values."""
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=landscape(A4), leftMargin=18, rightMargin=18, topMargin=16, bottomMargin=16)
@@ -131,25 +134,29 @@ def _pdf(title: str, header: list, table_head: list, body: list, footer: list) -
     value = ParagraphStyle("val", fontName="Helvetica-Bold", fontSize=8, leading=10, alignment=1)
     head = ParagraphStyle("hd", fontName="Helvetica-Bold", fontSize=7, leading=9, textColor=colors.white)
     cell = ParagraphStyle("cl", fontName="Helvetica", fontSize=7, leading=9)
-    company = ParagraphStyle("co", fontName="Helvetica-Bold", fontSize=12, leading=14, alignment=1)
+    company_style = ParagraphStyle("co", fontName="Helvetica-Bold", fontSize=11, leading=13, alignment=1)
+    title_style = ParagraphStyle("rt", fontName="Helvetica-Bold", fontSize=14, leading=16, alignment=1)
     usable = landscape(A4)[0] - 36
 
     def paragraph(text, style):
         return Paragraph((str(text or "").replace("&", "&amp;").replace("<", "&lt;")) or "&nbsp;", style)
 
-    identity = [
-        [paragraph(header[0][1], company), "", paragraph(title, company), ""],
-    ]
-    for left_l, left_v, right_l, right_v in header[1:]:
+    identity = [[paragraph(report_title, title_style), "", "", ""]]
+    if company:
+        identity.append([paragraph(company, company_style), "", "", ""])
+    if form_line:
+        identity.append([paragraph(form_line, company_style), "", "", ""])
+    for left_l, left_v, right_l, right_v in header:
         identity.append([paragraph(left_l, label), paragraph(left_v, value), paragraph(right_l, label), paragraph(right_v, value)])
     for line in footer:
         identity.append([paragraph("  ".join(part for part in line if part), label), "", "", ""])
     id_table = Table(identity, colWidths=[usable * 0.18, usable * 0.32, usable * 0.18, usable * 0.32])
+    banner_rows = 1 + int(bool(company)) + int(bool(form_line))
+    spans = [("SPAN", (0, row), (-1, row)) for row in range(banner_rows)]
     id_table.setStyle(
         TableStyle(
-            [
-                ("SPAN", (0, 0), (1, 0)),
-                ("SPAN", (2, 0), (3, 0)),
+            spans
+            + [
                 ("SPAN", (0, -2), (-1, -2)),
                 ("SPAN", (0, -1), (-1, -1)),
                 ("GRID", (0, 0), (-1, -1), 0.6, colors.black),
@@ -192,7 +199,7 @@ def _pdf(title: str, header: list, table_head: list, body: list, footer: list) -
     return buffer.getvalue()
 
 
-def _xlsx(title: str, header: list, table_head: list, body: list, footer: list) -> bytes:
+def _xlsx(report_title: str, company: str, form_line: str, header: list, table_head: list, body: list, footer: list) -> bytes:
     book = Workbook()
     sheet = book.active
     sheet.title = "Incoming"
@@ -207,11 +214,21 @@ def _xlsx(title: str, header: list, table_head: list, body: list, footer: list) 
         bottom=Side(style="thin", color="9BB8B6"),
     )
     width = len(table_head)
-    sheet.merge_cells(start_row=1, start_column=1, end_row=1, end_column=width)
-    sheet.cell(1, 1, title).font = Font(name="Arial", bold=True, color="FFFFFF", size=14)
-    sheet.cell(1, 1).fill = PatternFill("solid", fgColor="0E6B66")
-    sheet.cell(1, 1).alignment = Alignment(horizontal="center")
-    row_index = 2
+    row_index = 1
+    sheet.merge_cells(start_row=row_index, start_column=1, end_row=row_index, end_column=width)
+    sheet.cell(row_index, 1, report_title).font = Font(name="Arial", bold=True, color="FFFFFF", size=14)
+    sheet.cell(row_index, 1).fill = PatternFill("solid", fgColor="0E6B66")
+    sheet.cell(row_index, 1).alignment = Alignment(horizontal="center")
+    row_index += 1
+    if company:
+        sheet.merge_cells(start_row=row_index, start_column=1, end_row=row_index, end_column=width)
+        sheet.cell(row_index, 1, company).font = Font(name="Arial", bold=True, size=11)
+        sheet.cell(row_index, 1).alignment = Alignment(horizontal="center")
+        row_index += 1
+    if form_line:
+        sheet.merge_cells(start_row=row_index, start_column=1, end_row=row_index, end_column=width)
+        sheet.cell(row_index, 1, form_line).alignment = Alignment(horizontal="center")
+        row_index += 1
     for left_l, left_v, right_l, right_v in header:
         sheet.cell(row_index, 1, left_l).font = Font(name="Arial", bold=True, size=9)
         sheet.cell(row_index, 2, left_v)

@@ -376,9 +376,15 @@ function applyFormatChrome() {
   const family = state.formatSpec?.family || (incoming ? "incoming" : "");
   $("incomingHead").hidden = !incoming;
   $("reportFormat").value = state.job?.report_format || "";
-  const title = $("reportFormat").selectedOptions[0]?.textContent || "CTQ inspection report";
   const fixed = document.querySelector(".ctq-fixed");
-  if (fixed) fixed.textContent = named ? title : "CTQ inspection report";
+  if (fixed) {
+    const reportTitle = state.formatSpec?.title;
+    fixed.textContent = named && reportTitle
+      ? reportTitle
+      : named
+        ? $("reportFormat").selectedOptions[0]?.textContent
+        : "CTQ inspection report";
+  }
   const labels = state.formatSpec?.observation_labels || [];
   let heads;
   if (family === "tmx") {
