@@ -18,7 +18,7 @@ from app.auth import PRESET_ROLES, aware, hash_password, header_label, role_labe
 from app.checks import evaluate
 from app.database import DATA, database_info, database_url, make_engine, session_factory
 from app.exports import build_csv, build_pdf, build_xlsx, filter_rows
-from app.html_report import build_incoming_html
+from app.html_report import build_incoming_html, build_incoming_pdf as build_incoming_pdf_html
 from app.incoming_export import build_incoming_pdf, build_incoming_xlsx
 from app.incoming_formats import FORMATS, observation_keys, observation_labels, template_rows
 from app.models import AuthSession, BalloonRow, Base, Client, Instrument, Job, Tablet, Upload, User, utcnow
@@ -1034,8 +1034,6 @@ def _export_response(kind: str, job_id: int, scope: str, page: int | None, work_
             raise HTTPException(status_code=400, detail="Select an incoming format on this job first.")
         fmt = job["report_format"]
         safe = FORMATS[fmt]["name"].replace(" ", "_")
-        if kind in {"incoming.pdf", "incoming.html"} and FORMATS[fmt].get("html_template"):
-            kind = "incoming.html"
         if kind == "incoming.html":
             if not FORMATS[fmt].get("html_template"):
                 raise HTTPException(status_code=400, detail="This format does not have an HTML template yet.")
@@ -1045,7 +1043,12 @@ def _export_response(kind: str, job_id: int, scope: str, page: int | None, work_
                 media_type="text/html; charset=utf-8",
                 headers={"Content-Disposition": f'attachment; filename="{safe}.html"'},
             )
-        content = build_incoming_pdf(job, rows) if kind == "incoming.pdf" else build_incoming_xlsx(job, rows)
+        if kind == "incoming.pdf" and FORMATS[fmt].get("html_template"):
+            content = build_incoming_pdf_html(job, rows)
+        elif kind == "incoming.pdf":
+            content = build_incoming_pdf(job, rows)
+        else:
+            content = build_incoming_xlsx(job, rows)
         ext = "pdf" if kind == "incoming.pdf" else "xlsx"
         media = "application/pdf" if ext == "pdf" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         return Response(content, media_type=media, headers={"Content-Disposition": f'attachment; filename="{safe}.{ext}"'})
@@ -1091,13 +1094,6 @@ def create_export_link(job_id: int, body: ExportLinkIn):
     label = names.get(body.kind)
     if not label:
         raise HTTPException(status_code=400, detail="Unknown export type.")
-    with db_session() as session:
-        job = job_dict(load_job(session, job_id))
-        if body.kind == "incoming.pdf":
-            fmt = job.get("report_format") or ""
-            if fmt in FORMATS and FORMATS[fmt].get("html_template"):
-                _export_links[token]["kind"] = "incoming.html"
-                label = "report.html"
     return {"path": f"/api/export/{token}/{label}", "expires_in": EXPORT_LINK_TTL}
 
 
@@ -1153,11 +1149,6 @@ def incoming_html(job_id: int, scope: str = "job", page: int | None = None, work
 
 @app.get("/api/jobs/{job_id}/incoming.pdf")
 def incoming_pdf(job_id: int, scope: str = "job", page: int | None = None, work_area: str | None = None):
-    with db_session() as session:
-        job = job_dict(load_job(session, job_id))
-        fmt = job.get("report_format") or ""
-        if fmt in FORMATS and FORMATS[fmt].get("html_template"):
-            return _export_response("incoming.html", job_id, scope, page, work_area)
     return _export_response("incoming.pdf", job_id, scope, page, work_area)
 
 

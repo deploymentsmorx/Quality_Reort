@@ -218,6 +218,29 @@ def _payload(kind: str, job: dict, rows: list[dict]) -> dict:
     raise ValueError(f"Format {kind} is not backed by an HTML template.")
 
 
+def build_incoming_pdf(job, rows: list[dict]) -> bytes:
+    """PDF from the same filled HTML as the template (PyMuPDF Story)."""
+    import io
+
+    import pymupdf as fitz
+
+    html = build_incoming_html(job, rows).decode("utf-8")
+    family = FORMATS.get(_job(job).get("report_format") or "", {}).get("family") or ""
+    paper = "a4-l" if family == "incoming" else "a4"
+    buffer = io.BytesIO()
+    writer = fitz.DocumentWriter(buffer)
+    story = fitz.Story(html=html)
+    more = True
+    while more:
+        mediabox = fitz.paper_rect(paper)
+        device = writer.begin_page(mediabox)
+        more, _ = story.place(mediabox)
+        story.draw(device)
+        writer.end_page()
+    writer.close()
+    return buffer.getvalue()
+
+
 def build_incoming_html(job, rows: list[dict]) -> bytes:
     meta = _job(job)
     kind = meta.get("report_format") or ""

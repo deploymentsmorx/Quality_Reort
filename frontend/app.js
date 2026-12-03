@@ -385,8 +385,10 @@ function applyFormatChrome() {
   const incoming = isIncoming();
   const named = isNamedFormat();
   const htmlReport = usesHtmlTemplate();
-  const blankBtn = $("blankBtn");
-  if (blankBtn) blankBtn.textContent = htmlReport ? "Download report (HTML)" : named ? "Download PDF" : "Download PDF";
+  const pdfBtn = $("pdfBtn");
+  const htmlBtn = $("htmlBtn");
+  if (pdfBtn) pdfBtn.hidden = !named;
+  if (htmlBtn) htmlBtn.hidden = !named || !htmlReport;
   $("work")?.classList.toggle("no-ctq-header", named);
   const family = state.formatSpec?.family || (incoming ? "incoming" : "");
   $("incomingHead").hidden = !incoming;
@@ -983,15 +985,15 @@ function wire() {
   $("addRowBtn").addEventListener("click", addBalloon);
   $("pageFilter").addEventListener("change", () => renderGrid());
   $("areaFilter").addEventListener("change", () => renderGrid());
-  $("blankBtn").addEventListener("click", () => {
+  $("pdfBtn").addEventListener("click", () => {
     const named = isNamedFormat();
     const label = $("reportFormat").selectedOptions[0]?.textContent || "report";
-    if (named && usesHtmlTemplate()) {
-      download("incoming.html", `${label}.html`).catch((error) => toast(error.message));
-      return;
-    }
     const name = named ? `${label}.pdf` : "report.pdf";
     download(named ? "incoming.pdf" : "blank.pdf", name).catch((error) => toast(error.message));
+  });
+  $("htmlBtn")?.addEventListener("click", () => {
+    const label = $("reportFormat").selectedOptions[0]?.textContent || "report";
+    download("incoming.html", `${label}.html`).catch((error) => toast(error.message));
   });
   $("xlsxBtn").addEventListener("click", () => {
     const named = isNamedFormat();
