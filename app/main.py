@@ -1033,6 +1033,8 @@ def _export_response(kind: str, job_id: int, scope: str, page: int | None, work_
             raise HTTPException(status_code=400, detail="Select an incoming format on this job first.")
         fmt = job["report_format"]
         safe = FORMATS[fmt]["name"].replace(" ", "_")
+        if kind in {"incoming.pdf", "incoming.html"} and FORMATS[fmt].get("html_template"):
+            kind = "incoming.html"
         if kind == "incoming.html":
             if not FORMATS[fmt].get("html_template"):
                 raise HTTPException(status_code=400, detail="This format does not have an HTML template yet.")
@@ -1083,8 +1085,19 @@ def create_export_link(job_id: int, body: ExportLinkIn):
         "export.csv": "inspection.csv",
         "incoming.pdf": "incoming.pdf",
         "incoming.xlsx": "incoming.xlsx",
+        "incoming.html": "report.html",
     }
-    return {"path": f"/api/export/{token}/{names[body.kind]}", "expires_in": EXPORT_LINK_TTL}
+    label = names.get(body.kind)
+    if not label:
+        raise HTTPException(status_code=400, detail="Unknown export type.")
+    with db_session() as session:
+        job = job_dict(load_job(session, job_id))
+        if body.kind == "incoming.pdf":
+            fmt = job.get("report_format") or ""
+            if fmt in FORMATS and FORMATS[fmt].get("html_template"):
+                _export_links[token]["kind"] = "incoming.html"
+                label = "report.html"
+    return {"path": f"/api/export/{token}/{label}", "expires_in": EXPORT_LINK_TTL}
 
 
 @app.get("/api/export/{token}/{filename}")
@@ -1130,6 +1143,26 @@ def export_pdf(job_id: int, scope: str = "job", page: int | None = None, work_ar
 @app.get("/api/jobs/{job_id}/blank.pdf")
 def blank_pdf(job_id: int, scope: str = "job", page: int | None = None, work_area: str | None = None):
     return _export_response("blank.pdf", job_id, scope, page, work_area)
+
+
+@app.get("/api/jobs/{job_id}/incoming.html")
+def incoming_html(job_id: int, scope: str = "job", page: int | None = None, work_area: str | None = None):
+    return _export_response("incoming.html", job_id, scope, page, work_area)
+
+
+@app.get("/api/jobs/{job_id}/incoming.pdf")
+def incoming_pdf(job_id: int, scope: str = "job", page: int | None = None, work_area: str | None = None):
+    with db_session() as session:
+        job = job_dict(load_job(session, job_id))
+        fmt = job.get("report_format") or ""
+        if fmt in FORMATS and FORMATS[fmt].get("html_template"):
+            return _export_response("incoming.html", job_id, scope, page, work_area)
+    return _export_response("incoming.pdf", job_id, scope, page, work_area)
+
+
+@app.get("/api/jobs/{job_id}/incoming.xlsx")
+def incoming_xlsx(job_id: int, scope: str = "job", page: int | None = None, work_area: str | None = None):
+    return _export_response("incoming.xlsx", job_id, scope, page, work_area)
 
 
 def _job_seal(job_id: int) -> str | None:

@@ -244,6 +244,10 @@ def build_incoming_html(job, rows: list[dict]) -> bytes:
         )
         if proc.returncode == 0 and proc.stdout.strip():
             return proc.stdout.encode("utf-8")
+        if proc.stderr:
+            import logging
+
+            logging.getLogger(__name__).warning("HTML render via Node failed: %s", proc.stderr[:500])
     return _fallback_html(template.read_text(encoding="utf-8"), payload["payload"])
 
 

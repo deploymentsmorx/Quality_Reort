@@ -354,8 +354,11 @@ function isNamedFormat() {
   return Boolean(state.job?.report_format);
 }
 
+const HTML_FORMAT_IDS = new Set(["inc520", "inc935738", "inc710639", "tmx150", "tata_mechanical"]);
+
 function usesHtmlTemplate() {
-  return Boolean(state.formatSpec?.html_template);
+  const id = state.job?.report_format;
+  return Boolean(state.formatSpec?.html_template || (id && HTML_FORMAT_IDS.has(id)));
 }
 
 function observationFields() {
@@ -381,6 +384,9 @@ async function refreshFormatSpec() {
 function applyFormatChrome() {
   const incoming = isIncoming();
   const named = isNamedFormat();
+  const htmlReport = usesHtmlTemplate();
+  const blankBtn = $("blankBtn");
+  if (blankBtn) blankBtn.textContent = htmlReport ? "Download report (HTML)" : named ? "Download PDF" : "Download PDF";
   const family = state.formatSpec?.family || (incoming ? "incoming" : "");
   $("incomingHead").hidden = !incoming;
   $("reportFormat").value = state.job?.report_format || "";
@@ -723,9 +729,17 @@ async function download(path, fallback) {
   const blob = await response.blob();
   const header = response.headers.get("content-disposition") || "";
   const match = header.match(/filename="([^"]+)"/);
+  const blobUrl = URL.createObjectURL(blob);
+  const fileName = match ? match[1] : fallback;
+  if (path === "incoming.html" || fileName.endsWith(".html")) {
+    window.open(blobUrl, "_blank", "noopener");
+    toast("Report opened — use Print in the browser to save as PDF.");
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 300000);
+    return;
+  }
   const link = document.createElement("a");
-  link.href = URL.createObjectURL(blob);
-  link.download = match ? match[1] : fallback;
+  link.href = blobUrl;
+  link.download = fileName;
   document.body.appendChild(link);
   link.click();
   link.remove();
