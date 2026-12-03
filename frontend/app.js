@@ -9,6 +9,14 @@ const RESULT_LABEL = {
   na: "-",
 };
 
+/** Works on HTTP (no crypto.randomUUID) and in older WebViews. */
+function newRowKey() {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
+}
+
 const state = {
   jobs: [],
   job: null,
@@ -229,7 +237,7 @@ function renderGrid() {
       banner.append(title);
       body.append(banner);
     }
-    if (!row._key) row._key = row.id ? `id-${row.id}` : `new-${crypto.randomUUID()}`;
+    if (!row._key) row._key = row.id ? `id-${row.id}` : `new-${newRowKey()}`;
     evaluate(row);
     const tr = document.createElement("tr");
     tr.dataset.key = row._key;
@@ -953,7 +961,7 @@ function addBalloon() {
     m2_source: "manual",
     sheet_result: "",
     ocr_note: "",
-    _key: `new-${crypto.randomUUID()}`,
+    _key: `new-${newRowKey()}`,
   });
   state.dirty = true;
   refreshFilters();
@@ -1196,7 +1204,7 @@ async function chooseFormat(id) {
   const spec = formats.find((item) => item.id === id);
   if (!spec) return;
   state.formatSpec = spec;
-  state.rows = spec.rows.map((row) => ({ ...row, id: null, _key: `new-${crypto.randomUUID()}` }));
+  state.rows = spec.rows.map((row) => ({ ...row, id: null, _key: `new-${newRowKey()}` }));
   state.job.part_number = spec.part_number;
   state.job.part_name = spec.part_name;
   state.job.company_name = spec.company || state.job.company_name;
