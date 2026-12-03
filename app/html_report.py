@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -307,7 +308,7 @@ def _pdf_page_rect(kind: str):
 
 
 def build_incoming_pdf(job, rows: list[dict]) -> bytes:
-    """PDF from the same filled HTML as the template (PyMuPDF Story)."""
+    """PDF from the same filled HTML as the template."""
     import io
     import logging
 
@@ -315,12 +316,20 @@ def build_incoming_pdf(job, rows: list[dict]) -> bytes:
 
     meta = _job(job)
     kind = meta.get("report_format") or ""
-    html = _inject_pdf_styles(build_incoming_html(job, rows).decode("utf-8"), kind)
+    html = _inject_pdf_styles(build_incoming_html(job, rows).decode("utf-8"), kind).encode("utf-8")
+    try:
+        with fitz.open(stream=html, filetype="html") as doc:
+            pdf = doc.convert_to_pdf()
+        if pdf:
+            return pdf
+    except Exception as exc:
+        logging.getLogger(__name__).warning("HTML→PDF via convert_to_pdf failed (%s): %s", kind, exc)
+
     page_rect, content_rect = _pdf_page_rect(kind)
     buffer = io.BytesIO()
     try:
         writer = fitz.DocumentWriter(buffer)
-        story = fitz.Story(html=html)
+        story = fitz.Story(html=html.decode("utf-8"))
         more = True
         while more:
             device = writer.begin_page(page_rect)
@@ -350,23 +359,29 @@ def build_incoming_html(job, rows: list[dict]) -> bytes:
         "templatePath": str(template.resolve()),
         "payload": _payload(kind, meta, rows),
     }
-    if _RENDER.is_file():
-        proc = subprocess.run(
-            ["node", str(_RENDER)],
-            input=json.dumps(payload),
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            cwd=str(_ROOT),
-            timeout=120,
-            check=False,
-        )
-        if proc.returncode == 0 and proc.stdout.strip():
-            return proc.stdout.encode("utf-8")
-        if proc.stderr:
+    node = shutil.which("node") or shutil.which("nodejs")
+    if _RENDER.is_file() and node:
+        try:
+            proc = subprocess.run(
+                [node, str(_RENDER)],
+                input=json.dumps(payload),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                cwd=str(_ROOT),
+                timeout=120,
+                check=False,
+            )
+            if proc.returncode == 0 and proc.stdout.strip():
+                return proc.stdout.encode("utf-8")
+            if proc.stderr:
+                import logging
+
+                logging.getLogger(__name__).warning("HTML render via Node failed: %s", proc.stderr[:500])
+        except OSError as exc:
             import logging
 
-            logging.getLogger(__name__).warning("HTML render via Node failed: %s", proc.stderr[:500])
+            logging.getLogger(__name__).warning("Could not run Node renderer: %s", exc)
     return _fallback_html(template.read_text(encoding="utf-8"), payload["payload"])
 
 

@@ -723,6 +723,10 @@ function saveExportFromTap() {
 async function download(path, fallback) {
   if (!state.job?.id) throw new Error("Open a job first.");
   if (!state.rows.length) throw new Error("This job has no rows to export.");
+  const formatId = $("reportFormat").value;
+  if (formatId && state.job.report_format !== formatId) {
+    await chooseFormat(formatId);
+  }
   if (state.dirty) await saveReport();
   const params = exportDownloadParams();
   const url = `/api/jobs/${state.job.id}/${path}?${params.toString()}`;

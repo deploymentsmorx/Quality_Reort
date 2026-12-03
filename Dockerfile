@@ -2,6 +2,7 @@ FROM python:3.12-slim
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends nodejs \
+    && ln -sf /usr/bin/nodejs /usr/bin/node 2>/dev/null || true \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /srv
