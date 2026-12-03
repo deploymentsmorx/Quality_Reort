@@ -236,6 +236,147 @@ Rules:
 """
 
 
+def _incoming_measurable(row: dict) -> bool:
+    text = str(row.get("characteristic") or "")
+    return not text.startswith("SEC ")
+
+
+def _row_match_codes(row: dict) -> list[str]:
+    codes: list[str] = []
+    balloon = str(row.get("balloon_no") or "").strip().upper()
+    if balloon and balloon != "SEC":
+        codes.append(balloon)
+        if balloon.isdigit():
+            codes.append(str(int(balloon)))
+    text = str(row.get("characteristic") or "").strip()
+    if text:
+        head = text.split()[0].upper().rstrip(".")
+        if head != "SEC":
+            codes.append(head)
+            if head.isdigit():
+                codes.append(str(int(head)))
+    seen: set[str] = set()
+    merged: list[str] = []
+    for code in codes:
+        if code and code not in seen:
+            seen.add(code)
+            merged.append(code)
+    return merged
+
+
+def _observation_hint(family: str, kind: str) -> str:
+    if family == "tmx":
+        return "Tack welding then Full welding, then Result if visible"
+    if kind == "inc520":
+        return "Vendor columns left to right, then Metco columns left to right"
+    if kind == "inc710639":
+        return "all vendor sample columns left to right (one row per printed dimension)"
+    return "the printed pen observation columns left to right"
+
+
+def _incoming_page_cap(kind: str, family: str) -> int:
+    if family == "tmx":
+        return 12
+    if kind == "tata_mechanical":
+        return 2
+    if kind == "inc935738":
+        return 8
+    if kind == "inc710639":
+        return 4
+    if kind == "inc520":
+        return 3
+    if kind == "ie_master":
+        return 11
+    return 4
+
+
+def _hits_from_parsed(parsed: dict, measure_keys: list[str]) -> tuple[dict, list[dict]]:
+    by_code: dict[str, dict] = {}
+    ordered: list[dict] = []
+    for item in parsed.get("rows") or []:
+        if not isinstance(item, dict):
+            continue
+        code = _clean_cell(item.get("code") or item.get("sno") or item.get("balloon_no") or item.get("sl")).upper()
+        if code and not code.startswith("RM") and code.split()[0].isdigit():
+            code = str(int(code.split()[0]))
+        direct = [item.get(key) for key in measure_keys]
+        obs = item.get("observations") or item.get("measured") or direct
+        if not isinstance(obs, list):
+            obs = [obs]
+        obs = [_clean_cell(value) for value in obs[: len(measure_keys)]]
+        while len(obs) < len(measure_keys):
+            obs.append("")
+        hit = {
+            "observations": obs,
+            "remark": _clean_cell(item.get("remark") or item.get("remarks") or item.get("result")),
+        }
+        ordered.append(hit)
+        if code:
+            by_code[code] = hit
+        parameter = _clean_cell(item.get("parameter") or item.get("characteristic")).upper()
+        if parameter:
+            by_code[parameter] = hit
+            head = parameter.split()[0]
+            if head.isdigit():
+                by_code[str(int(head))] = hit
+    return by_code, ordered
+
+
+def _apply_incoming_hit(row: dict, hit: dict, measure_keys: list[str]) -> bool:
+    touched = False
+    for index, key_name in enumerate(measure_keys):
+        value = hit["observations"][index] if index < len(hit["observations"]) else ""
+        row[key_name] = value
+        if value:
+            row[f"{key_name}_source"] = "ocr"
+            if key_name in {"m1", "m2"}:
+                row[f"{key_name}_confident"] = True
+            touched = True
+    remark = hit.get("remark") or ""
+    if remark:
+        row["sheet_result"] = remark
+        touched = True
+    return touched
+
+
+def _merge_incoming(base: list[dict], by_code: dict[str, dict], ordered: list[dict], measure_keys: list[str]) -> int:
+    measurable = [row for row in base if _incoming_measurable(row)]
+    coded = sum(1 for row in measurable if any(code in by_code for code in _row_match_codes(row)))
+    use_order = coded < max(3, len(measurable) // 8) and len(ordered) >= max(3, len(measurable) // 4)
+    filled = 0
+    order_idx = 0
+    for row in measurable:
+        hit = None
+        for code in _row_match_codes(row):
+            if code in by_code:
+                hit = by_code[code]
+                break
+        if hit is None and use_order and order_idx < len(ordered):
+            hit = ordered[order_idx]
+        order_idx += 1
+        if not hit:
+            continue
+        if _apply_incoming_hit(row, hit, measure_keys):
+            filled += 1
+    return filled
+
+
+def _incoming_prompt(spec: dict, kind: str, family: str, measure_keys: list[str], catalog: list[dict], page_no: int | None) -> str:
+    title = spec.get("title") or "INSPECTION REPORT"
+    page_line = f" This photo is page {page_no} of the report." if page_no else ""
+    return (
+        f"This is a photographed {title}.{page_line} It may be rotated. "
+        "Read every handwritten or stamped value. Do not skip a filled cell. "
+        "Printed specification and tolerance stay as printed. Copy only the pen. "
+        "Return ONLY JSON with keys: part_number, part_name, rev_no, po_no, grn_no, supplier_name, "
+        "customer_name, report_date, serial_number, sample_size, lot_size, result, prepared_by, approved_by, rows. "
+        "rows is a list. Each row has code (the printed Sl / SR: A, B, 1, 2, RM…), "
+        f"observations (exactly {len(measure_keys)} strings, left to right across {_observation_hint(family, kind)}, empty string if blank), "
+        "and remark. Copy pen digits exactly, including decimals, OK, and a hyphen. "
+        f"Format: {spec['name']}. Expected measurable rows on this page:\n{json.dumps(catalog, ensure_ascii=False)}"
+    )
+
+
 def read_incoming(payload: bytes, filename: str, kind: str) -> dict:
     """Read pen cells on a Metco incoming sheet into that format's rows."""
     from app.incoming_formats import FORMATS, observation_keys, template_rows
@@ -243,77 +384,60 @@ def read_incoming(payload: bytes, filename: str, kind: str) -> dict:
     spec = FORMATS[kind]
     base = template_rows(kind)
     measure_keys = observation_keys(kind)
-    catalog = [
-        {"code": row["balloon_no"], "parameter": row["characteristic"], "specification": row["nominal"]}
-        for row in base
-    ]
     key, model, _source = anthropic_config()
     if not key:
         raise ValueError("Anthropic API key is not set. Super admin can add it in Settings.")
     from anthropic import Anthropic
 
     family = spec.get("family") or "incoming"
-    page_cap = 12 if family == "tmx" else 11 if kind == "ie_master" else 2 if kind == "tata_mechanical" else 3 if kind == "inc935738" else 4
+    page_cap = _incoming_page_cap(kind, family)
     images = load_images(payload, filename)[:page_cap]
-    title = spec.get("title") or "INSPECTION REPORT"
-    prompt = (
-        f"This is a photographed {title}. It may be rotated. "
-        "Read every handwritten or stamped value. Do not skip a filled cell. "
-        "Printed specification and tolerance stay as printed. Copy only the pen. "
-        "Return ONLY JSON with keys: part_number, part_name, rev_no, po_no, grn_no, supplier_name, "
-        "customer_name, report_date, serial_number, sample_size, lot_size, result, prepared_by, approved_by, rows. "
-        "rows is a list. Each row has code (the printed Sl: A, B, 1, 2, RM), "
-        f"observations (exactly {len(measure_keys)} strings, left to right across {'Tack then Full welding' if family == 'tmx' else 'Vendor then Metco when both groups are printed' if kind == 'inc520' else 'the printed observation columns'}, empty string if that cell is blank), remark. "
-        "Copy pen digits exactly, including decimals, OK, and a hyphen. "
-        f"Format: {spec['name']}. Expected rows:\n{json.dumps(catalog, ensure_ascii=False)}"
-    )
-    content: list[dict] = [{"type": "text", "text": prompt}]
-    for image in images:
-        content.append(
-            {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": _jpeg_b64(image)}}
-        )
     client = Anthropic(api_key=key)
-    message = _create(client, model, content)
-    parsed = _parse_json(_message_text(message))
-    by_code = {}
-    ordered = []
-    for item in parsed.get("rows") or []:
-        if not isinstance(item, dict):
-            continue
-        code = _clean_cell(item.get("code") or item.get("sno") or item.get("balloon_no")).upper()
-        if code and not code.startswith("RM") and code.split()[0].isdigit():
-            code = str(int(code.split()[0]))
-        direct = [item.get("m1"), item.get("m2"), item.get("m3"), item.get("m4"), item.get("m5")]
-        obs = item.get("observations") or item.get("measured") or direct
-        if not isinstance(obs, list):
-            obs = [obs]
-        obs = [_clean_cell(value) for value in obs[: len(measure_keys)]]
-        while len(obs) < len(measure_keys):
-            obs.append("")
-        hit = {"observations": obs, "remark": _clean_cell(item.get("remark") or item.get("remarks") or item.get("result"))}
-        ordered.append(hit)
-        if code:
-            by_code[code] = hit
-        parameter = _clean_cell(item.get("parameter") or item.get("characteristic")).upper()
-        if parameter:
-            by_code[parameter] = hit
-    coded = sum(1 for row in base if str(row["balloon_no"]).upper() in by_code)
-    use_order = coded < max(3, len(base) // 5) and len(ordered) >= max(3, len(base) // 2)
-    filled = 0
-    for index, row in enumerate(base):
-        hit = by_code.get(str(row["balloon_no"]).upper()) or by_code.get(str(row["characteristic"]).upper())
-        if hit is None and use_order and index < len(ordered):
-            hit = ordered[index]
-        if not hit:
-            continue
-        for index, key_name in enumerate(measure_keys):
-            row[key_name] = hit["observations"][index]
-            if key_name in {"m1", "m2"} and hit["observations"][index]:
-                row[f"{key_name}_source"] = "ocr"
-                row[f"{key_name}_confident"] = True
-        row["sheet_result"] = hit["remark"]
-        if any(hit["observations"]) or hit["remark"]:
-            filled += 1
+    by_code: dict[str, dict] = {}
+    ordered: list[dict] = []
+    parsed_meta: dict = {}
+
+    if family == "tmx":
+        for page_no, image in enumerate(images, start=1):
+            page_rows = [
+                row for row in base if int(row.get("page_no") or 1) == page_no and _incoming_measurable(row)
+            ]
+            if not page_rows:
+                continue
+            catalog = [
+                {"code": row["balloon_no"], "parameter": row["characteristic"], "specification": row["nominal"]}
+                for row in page_rows
+            ]
+            prompt = _incoming_prompt(spec, kind, family, measure_keys, catalog, page_no)
+            content: list[dict] = [{"type": "text", "text": prompt}]
+            content.append(
+                {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": _jpeg_b64(image)}}
+            )
+            message = _create(client, model, content)
+            parsed = _parse_json(_message_text(message))
+            if page_no == 1:
+                parsed_meta = parsed
+            page_by_code, page_ordered = _hits_from_parsed(parsed, measure_keys)
+            by_code.update(page_by_code)
+            ordered.extend(page_ordered)
+    else:
+        measurable = [row for row in base if _incoming_measurable(row)]
+        catalog = [
+            {"code": row["balloon_no"], "parameter": row["characteristic"], "specification": row["nominal"]}
+            for row in measurable
+        ]
+        prompt = _incoming_prompt(spec, kind, family, measure_keys, catalog, None)
+        content = [{"type": "text", "text": prompt}]
+        for image in images:
+            content.append(
+                {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": _jpeg_b64(image)}}
+            )
+        message = _create(client, model, content)
+        parsed_meta = _parse_json(_message_text(message))
+        by_code, ordered = _hits_from_parsed(parsed_meta, measure_keys)
+
+    filled = _merge_incoming(base, by_code, ordered, measure_keys)
+    parsed = parsed_meta
     meta = {
         "part_number": spec["part_number"],
         "part_name": spec["part_name"],

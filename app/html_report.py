@@ -51,10 +51,27 @@ def _text(row: dict, key: str) -> str:
     return str(row.get(key) or "").strip()
 
 
+def _strip_metso_pen_samples(data: dict) -> None:
+    """Remove template demo pen values so export shows job data only."""
+    n = int(data.get("n") or 5)
+    if data.get("spec"):
+        width = len(data["spec"])
+        data["S"] = [[""] * width for _ in range(n)]
+    if data.get("rows"):
+        for item in data["rows"]:
+            if not isinstance(item, list):
+                continue
+            if len(item) > 4 and isinstance(item[4], list):
+                item[4] = [""] * len(item[4])
+            elif len(item) > 3 and isinstance(item[3], list):
+                item[3] = [""] * len(item[3])
+
+
 def _fill_metso_record(record: dict, job: dict, rows: list[dict], kind: str) -> dict:
     import copy
 
     data = copy.deepcopy(record)
+    _strip_metso_pen_samples(data)
     data["date"] = job.get("report_date") or data.get("date") or ""
     data["lot"] = job.get("lot_size") or data.get("lot") or ""
     if job.get("revision"):
@@ -117,9 +134,17 @@ def _fill_tmx(pack: dict, job: dict, rows: list[dict]) -> dict:
     header["date"] = job.get("report_date") or header.get("date") or ""
     header["sl"] = job.get("serial_number") or header.get("sl") or ""
     pages = copy.deepcopy(pack["pages"])
+    for page in pages:
+        for item in page:
+            if item.get("sec") is None:
+                item["a"] = ""
+                item["b"] = ""
+                item["r"] = ""
     by_sl: dict[str, dict] = {}
     for row in rows:
         token = str(row.get("characteristic") or "").strip()
+        if token.startswith("SEC "):
+            continue
         sl = token.split()[0] if token else ""
         if sl:
             by_sl[sl] = row
@@ -157,6 +182,9 @@ def _fill_tata(pack: dict, job: dict, rows: list[dict]) -> dict:
     header["part"] = job.get("serial_number") or header.get("part") or ""
 
     sheets = copy.deepcopy(pack["sheets"])
+    for sheet in sheets:
+        for item in sheet.get("rows") or []:
+            item["v"] = ""
     row_map = {int(row.get("sort_index") or 0): row for row in rows}
     cursor = 0
     for sheet in sheets:

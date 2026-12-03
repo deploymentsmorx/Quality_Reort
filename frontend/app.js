@@ -767,6 +767,7 @@ async function submitUpload(event) {
     state.job = payload.job;
     state.rows = payload.rows;
     state.dirty = false;
+    await refreshFormatSpec();
     if (payload.instruments) state.instruments = payload.instruments;
     else state.instruments = await api("/api/instruments");
     fillLists();
