@@ -218,23 +218,69 @@ def _payload(kind: str, job: dict, rows: list[dict]) -> dict:
     raise ValueError(f"Format {kind} is not backed by an HTML template.")
 
 
+def _inject_pdf_styles(html: str, kind: str) -> str:
+    family = FORMATS.get(kind, {}).get("family") or ""
+    if family == "incoming" or kind == "inc710639":
+        page = "A3 landscape"
+        table_font = "7.5pt"
+    elif family == "tmx":
+        page = "A4 landscape"
+        table_font = "8pt"
+    else:
+        page = "A4 portrait"
+        table_font = "8.5pt"
+    patch = f"""
+<style id="ie-pdf-fit">
+@page {{ size: {page}; margin: 6mm; }}
+html, body {{ margin: 0; padding: 0; background: #fff !important; width: 100%; }}
+.sheet {{ max-width: none !important; width: 100% !important; margin: 0 !important; padding: 0 !important;
+  border: none !important; overflow: visible !important; page-break-after: always; }}
+table {{ width: 100% !important; max-width: 100% !important; border-collapse: collapse; table-layout: fixed;
+  font-size: {table_font} !important; }}
+td, th {{ padding: 1.5pt 2pt !important; overflow: hidden; word-wrap: break-word; vertical-align: middle !important; }}
+.fill {{ font-size: {table_font} !important; }}
+h1, .ttl {{ font-size: 12pt !important; }}
+.notes {{ font-size: 7pt !important; line-height: 1.25 !important; }}
+</style>
+"""
+    if "</head>" in html:
+        return html.replace("</head>", f"{patch}</head>", 1)
+    return patch + html
+
+
+def _pdf_page_rect(kind: str):
+    """Full page and inner content box (points)."""
+    import pymupdf as fitz
+
+    family = FORMATS.get(kind, {}).get("family") or ""
+    if family == "incoming":
+        full = fitz.paper_rect("a3-l")
+    elif family == "tmx":
+        full = fitz.paper_rect("a4-l")
+    else:
+        full = fitz.paper_rect("a4")
+    inset = 16
+    content = full + (inset, inset, -inset, -inset)
+    return full, content
+
+
 def build_incoming_pdf(job, rows: list[dict]) -> bytes:
     """PDF from the same filled HTML as the template (PyMuPDF Story)."""
     import io
 
     import pymupdf as fitz
 
-    html = build_incoming_html(job, rows).decode("utf-8")
-    family = FORMATS.get(_job(job).get("report_format") or "", {}).get("family") or ""
-    paper = "a4-l" if family == "incoming" else "a4"
+    meta = _job(job)
+    kind = meta.get("report_format") or ""
+    html = _inject_pdf_styles(build_incoming_html(job, rows).decode("utf-8"), kind)
+    page_rect, content_rect = _pdf_page_rect(kind)
     buffer = io.BytesIO()
     writer = fitz.DocumentWriter(buffer)
     story = fitz.Story(html=html)
     more = True
     while more:
-        mediabox = fitz.paper_rect(paper)
-        device = writer.begin_page(mediabox)
-        more, _ = story.place(mediabox)
+        device = writer.begin_page(page_rect)
+        more, _ = story.place(content_rect)
         story.draw(device)
         writer.end_page()
     writer.close()
