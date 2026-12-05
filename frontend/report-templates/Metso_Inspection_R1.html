@@ -58,8 +58,10 @@ function build(r){
  rows.forEach((x,i)=>{
   let vals=r.spec?r.S.map(s=>s[i]):x[4]; let toolCell=x[3];
   h+=`<tr><td>${i+1}</td>${E(x[0],"l")}${E(x[1])}${E(x[2])}${E(toolCell)}`;
-  for(let k=0;k<ns;k++)h+=E(vals[k]??"","fill");
-  for(let k=0;k<ns;k++)h+=E("");
+  const vendorVals=Array.isArray(vals)?vals.slice(0,ns):[];
+  const metcoVals=Array.isArray(vals)&&vals.length>ns?vals.slice(ns,ns+ns):[];
+  for(let k=0;k<ns;k++)h+=E(vendorVals[k]??"","fill");
+  for(let k=0;k<ns;k++)h+=E(metcoVals[k]??"","fill");
   h+=E("")+"</tr>";});
  h+=`<tr class="sec"><td colspan="${cols+6}">3. Raw Material &nbsp;&nbsp; 1) &nbsp; 2) &nbsp; 3)</td></tr><tr><td colspan="5" class="l">Status after self verification of TC's as per STD / N Doc</td>${E("","")}`.replace(/<td contenteditable><\/td>$/,"")+`<td colspan="${cols+1}" contenteditable></td></tr></table>`;
  h+=`<div class="notes"><b>General Notes:</b><br>${NOTES.join("<br>")}</div>

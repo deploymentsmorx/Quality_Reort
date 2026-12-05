@@ -267,23 +267,25 @@ def _inject_pdf_styles(html: str, kind: str) -> str:
     profiles = {
         "inc710639": ("A3 landscape", "5.5pt"),
         "inc935738": ("A3 landscape", "6pt"),
-        "inc520": ("A3 landscape", "7pt"),
+        "inc520": ("A3 landscape", "5.5pt"),
         "tmx150": ("A4 landscape", "7.5pt"),
         "tata_mechanical": ("A4 portrait", "8pt"),
     }
     page, table_font = profiles.get(kind, ("A3 landscape" if family == "incoming" else "A4", "8pt"))
     patch = f"""
 <style id="ie-pdf-fit">
-@page {{ size: {page}; margin: 6mm; }}
+@page {{ size: {page}; margin: 4mm; }}
 html, body {{ margin: 0; padding: 0; background: #fff !important; width: 100%; }}
-.sheet {{ max-width: none !important; width: 100% !important; margin: 0 !important; padding: 0 !important;
-  border: none !important; overflow: visible !important; page-break-after: always; }}
+.bar {{ display: none !important; }}
+.sheet {{ max-width: none !important; width: 100% !important; margin: 0 !important; padding: 2mm !important;
+  border: none !important; overflow: visible !important; page-break-after: auto; }}
 table {{ width: 100% !important; max-width: 100% !important; border-collapse: collapse; table-layout: fixed;
   font-size: {table_font} !important; }}
-td, th {{ padding: 1.5pt 2pt !important; overflow: hidden; word-wrap: break-word; vertical-align: middle !important; }}
+td, th {{ padding: 1pt 1.5pt !important; overflow: visible; word-wrap: break-word; word-break: break-word;
+  vertical-align: middle !important; }}
 .fill {{ font-size: {table_font} !important; }}
-h1, .ttl {{ font-size: 12pt !important; }}
-.notes {{ font-size: 7pt !important; line-height: 1.25 !important; }}
+h1, .ttl {{ font-size: 11pt !important; }}
+.notes {{ font-size: 6.5pt !important; line-height: 1.2 !important; }}
 </style>
 """
     if "</head>" in html:
@@ -307,43 +309,55 @@ def _pdf_page_rect(kind: str):
     return full, content
 
 
+def _story_pdf_from_html(html: str, kind: str) -> bytes:
+    """Paginated PDF on the correct paper size (convert_to_pdf often clips wide Metso sheets)."""
+    import io
+
+    import pymupdf as fitz
+
+    page_rect, content_rect = _pdf_page_rect(kind)
+    buffer = io.BytesIO()
+    writer = fitz.DocumentWriter(buffer)
+    story = fitz.Story(html=html)
+    more = True
+    pages = 0
+    while more:
+        pages += 1
+        if pages > 80:
+            break
+        device = writer.begin_page(page_rect)
+        more, _ = story.place(content_rect)
+        story.draw(device)
+        writer.end_page()
+    writer.close()
+    return buffer.getvalue()
+
+
 def build_incoming_pdf(job, rows: list[dict]) -> bytes:
     """PDF from the same filled HTML as the template."""
-    import io
     import logging
 
     import pymupdf as fitz
 
     meta = _job(job)
     kind = meta.get("report_format") or ""
-    html = _inject_pdf_styles(build_incoming_html(job, rows).decode("utf-8"), kind).encode("utf-8")
+    html_str = _inject_pdf_styles(build_incoming_html(job, rows).decode("utf-8"), kind)
     try:
-        with fitz.open(stream=html, filetype="html") as doc:
+        pdf = _story_pdf_from_html(html_str, kind)
+        if pdf and len(pdf) > 200:
+            return pdf
+    except Exception as exc:
+        logging.getLogger(__name__).warning("PDF Story render failed (%s): %s", kind, exc)
+
+    try:
+        with fitz.open(stream=html_str.encode("utf-8"), filetype="html") as doc:
             pdf = doc.convert_to_pdf()
-        if pdf:
+        if pdf and len(pdf) > 200:
             return pdf
     except Exception as exc:
         logging.getLogger(__name__).warning("HTML→PDF via convert_to_pdf failed (%s): %s", kind, exc)
 
-    page_rect, content_rect = _pdf_page_rect(kind)
-    buffer = io.BytesIO()
-    try:
-        writer = fitz.DocumentWriter(buffer)
-        story = fitz.Story(html=html.decode("utf-8"))
-        more = True
-        while more:
-            device = writer.begin_page(page_rect)
-            more, _ = story.place(content_rect)
-            story.draw(device)
-            writer.end_page()
-        writer.close()
-    except Exception as exc:
-        logging.getLogger(__name__).exception("PDF render failed for %s", kind)
-        raise RuntimeError(f"PDF render failed ({kind}): {exc}") from exc
-    pdf = buffer.getvalue()
-    if not pdf:
-        raise RuntimeError("PDF render produced an empty file.")
-    return pdf
+    raise RuntimeError(f"PDF render failed ({kind}).")
 
 
 def build_incoming_html(job, rows: list[dict]) -> bytes:
