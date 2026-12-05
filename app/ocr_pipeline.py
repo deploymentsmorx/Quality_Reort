@@ -7,7 +7,9 @@ import io
 import json
 import os
 import re
+from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from PIL import Image, ImageOps
 
@@ -17,6 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SETTINGS_PATH = ROOT / "data" / "settings.json"
 MAX_PAGES = 8
 MAX_EDGE = 2200
+_IST = ZoneInfo("Asia/Kolkata")
 
 
 def load_settings() -> dict:
@@ -370,6 +373,8 @@ def _incoming_prompt(spec: dict, kind: str, family: str, measure_keys: list[str]
         "Printed specification and tolerance stay as printed. Copy only the pen. "
         "Return ONLY JSON with keys: part_number, part_name, rev_no, po_no, grn_no, supplier_name, "
         "customer_name, report_date, serial_number, sample_size, lot_size, result, prepared_by, approved_by, rows. "
+        "report_date is the DATE in the report header (often top-right), exactly as written — DD/MM/YYYY; "
+        "include time after the date only if pen shows time (e.g. 23/11/2026 14:30). "
         "rows is a list. Each row has code (the printed Sl / SR: A, B, 1, 2, RM…), "
         f"observations (exactly {len(measure_keys)} strings, left to right across {_observation_hint(family, kind)}, empty string if blank), "
         "and remark. Copy pen digits exactly, including decimals, OK, and a hyphen. "
@@ -445,7 +450,7 @@ def read_incoming(payload: bytes, filename: str, kind: str) -> dict:
         "revision": _clean_cell(parsed.get("rev_no")),
         "customer": _clean_cell(parsed.get("customer_name")) or spec.get("customer") or "",
         "supplier_name": _clean_cell(parsed.get("supplier_name")),
-        "report_date": _clean_cell(parsed.get("report_date")),
+        "report_date": resolve_report_date(_clean_cell(parsed.get("report_date")), fill_missing=True),
         "serial_number": _clean_cell(parsed.get("serial_number")),
         "po_number": _clean_cell(parsed.get("po_no")),
         "grn_number": _clean_cell(parsed.get("grn_no")),
@@ -552,6 +557,39 @@ def _clean_cell(value) -> str:
     if value is None:
         return ""
     return str(value).strip()
+
+
+def inspection_now_str() -> str:
+    """India local date and time when the sheet has no date or upload runs."""
+    return datetime.now(_IST).strftime("%d/%m/%Y %H:%M")
+
+
+def normalize_report_date(value: str) -> str:
+    """Keep pen dates as DD/MM/YYYY; preserve time suffix when present."""
+    text = _clean_cell(value)
+    if not text:
+        return ""
+    time_part = ""
+    if " " in text:
+        text, time_part = text.split(None, 1)
+    text = text.replace(".", "/").replace("-", "/")
+    for fmt in ("%d/%m/%Y", "%d/%m/%y", "%Y/%m/%d"):
+        try:
+            parsed = datetime.strptime(text, fmt)
+            if parsed.year < 100:
+                parsed = parsed.replace(year=parsed.year + 2000)
+            date_str = parsed.strftime("%d/%m/%Y")
+            return f"{date_str} {time_part.strip()}".strip() if time_part.strip() else date_str
+        except ValueError:
+            continue
+    return _clean_cell(value)
+
+
+def resolve_report_date(value: str, *, fill_missing: bool) -> str:
+    normalized = normalize_report_date(value)
+    if normalized:
+        return normalized
+    return inspection_now_str() if fill_missing else ""
 
 
 def apply_extraction(

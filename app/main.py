@@ -940,9 +940,17 @@ def _run_incoming_upload(session: Session, job: Job, payload: bytes, filename: s
         read = read_incoming(payload, filename, format_id)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    from app.ocr_pipeline import normalize_report_date, resolve_report_date
+
     for field, value in read["meta"].items():
-        if value:
+        if not value:
+            continue
+        if field == "report_date":
+            setattr(job, field, normalize_report_date(str(value)) or str(value))
+        else:
             setattr(job, field, value)
+    if not str(job.report_date or "").strip():
+        job.report_date = resolve_report_date("", fill_missing=True)
     job.report_format = format_id
     spec = FORMATS[format_id]
     job.part_number = job.part_number or spec["part_number"]
@@ -1363,6 +1371,10 @@ def _apply_meta(job: Job, meta: dict, filename: str = "") -> None:
         value = str(meta.get(source) or "").strip()
         if not value:
             continue
+        if source == "report_date":
+            from app.ocr_pipeline import normalize_report_date
+
+            value = normalize_report_date(value) or value
         current = str(getattr(job, target) or "").strip()
         if not current or current in {stem, stem_spaced}:
             setattr(job, target, value[:200])

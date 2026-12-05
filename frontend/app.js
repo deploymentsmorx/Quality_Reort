@@ -488,7 +488,8 @@ async function loadJobs(selectId) {
       const title = document.createElement("strong");
       title.textContent = job.job_number;
       const meta = document.createElement("small");
-      meta.textContent = `${job.part_number || job.part_name || "No part"} · ${job.row_count} rows`;
+      const when = job.report_date ? ` · ${job.report_date}` : "";
+      meta.textContent = `${job.part_number || job.part_name || "No part"} · ${job.row_count} rows${when}`;
       button.append(title, meta);
       button.addEventListener("click", () => openJob(job.id));
       item.append(button);
@@ -833,7 +834,8 @@ async function submitUpload(event) {
     renderSummary(payload.summary);
     await loadJobs();
     const summary = payload.summary;
-    toast(`Filled ${summary.filled_cells || 0} cells. ${(summary.left_blank || []).length} left blank.`);
+    const when = payload.job?.report_date ? ` Date: ${payload.job.report_date}.` : "";
+    toast(`Filled ${summary.filled_cells || 0} cells.${when} ${(summary.left_blank || []).length} left blank.`);
   } catch (error) {
     toast(error.message);
   } finally {
