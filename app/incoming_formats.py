@@ -161,6 +161,10 @@ from app.html_format_loader import apply_html_formats
 
 apply_html_formats(FORMATS)
 
+from app.format_menu import apply_format_display_names
+
+apply_format_display_names(FORMATS)
+
 INCOMING_FIELDS: list[tuple[str, str, str]] = [
     ("inc_rev", "Rev No.", ""),
     ("inc_po_no", "PO No.", ""),

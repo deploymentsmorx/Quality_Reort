@@ -367,7 +367,7 @@ function isNamedFormat() {
   return Boolean(state.job?.report_format);
 }
 
-const HTML_FORMAT_IDS = new Set(["inc520", "inc935738", "inc710639", "tmx150", "tata_mechanical"]);
+const HTML_FORMAT_IDS = new Set(["inc520", "inc935738", "inc710639", "tmx150", "tata_mechanical", "ie_master"]);
 
 function usesHtmlTemplate() {
   const id = state.job?.report_format;
@@ -1162,7 +1162,6 @@ function showLogin() {
 
 async function loadFormatOptions() {
   const formats = await api("/api/report-formats");
-  const listed = formats.filter((item) => item.html_template || HTML_FORMAT_IDS.has(item.id));
   const select = $("reportFormat");
   const current = state.job?.report_format || select.value;
   select.replaceChildren();
@@ -1170,21 +1169,9 @@ async function loadFormatOptions() {
   placeholder.disabled = true;
   placeholder.selected = !current;
   select.append(placeholder);
-  const byCompany = new Map();
-  listed.forEach((item) => {
-    const company = item.company || "Inspection reports";
-    if (!byCompany.has(company)) byCompany.set(company, []);
-    byCompany.get(company).push(item);
+  formats.forEach((item) => {
+    select.append(new Option(item.name, item.id));
   });
-  for (const [company, items] of byCompany) {
-    const group = document.createElement("optgroup");
-    group.label = company;
-    items.forEach((item) => {
-      const label = item.part_name ? `${item.part_number} — ${item.part_name}` : item.name;
-      group.append(new Option(label, item.id));
-    });
-    select.append(group);
-  }
   select.value = [...select.options].some((option) => option.value === current) ? current : "";
 }
 

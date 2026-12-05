@@ -990,10 +990,12 @@ def _run_incoming_upload(session: Session, job: Job, payload: bytes, filename: s
 
 @app.get("/api/report-formats")
 def list_report_formats():
-    return [
-        {
+    from app.format_menu import FORMAT_DISPLAY_NAMES, REPORT_FORMAT_IDS
+
+    def row(key: str, spec: dict) -> dict:
+        return {
             "id": key,
-            "name": spec["name"],
+            "name": FORMAT_DISPLAY_NAMES.get(key) or spec["name"],
             "title": spec.get("title") or "",
             "title_continuation": spec.get("title_continuation") or "",
             "part_number": spec["part_number"],
@@ -1010,11 +1012,13 @@ def list_report_formats():
             "html_template": spec.get("html_template") or "",
             "rows": template_rows(key),
         }
-        for key, spec in sorted(
-            ((key, spec) for key, spec in FORMATS.items() if spec.get("html_template")),
-            key=lambda item: (item[1].get("company") or "", item[1].get("name") or ""),
-        )
-    ]
+
+    payload = []
+    for key in REPORT_FORMAT_IDS:
+        if key not in FORMATS:
+            continue
+        payload.append(row(key, FORMATS[key]))
+    return payload
 
 
 @app.get("/api/uploads/{upload_id}/file")
