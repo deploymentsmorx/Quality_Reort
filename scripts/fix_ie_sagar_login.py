@@ -2,14 +2,16 @@
 from sqlalchemy import func, select
 
 from app.auth import hash_password, verify_password
-from app.database import session_factory
+from app.database import make_engine, session_factory
 from app.models import Client, User
+
+Session = session_factory(make_engine())
 
 CLIENT_NAME = "ie"
 NEW_USERNAME = "sagar"
 NEW_PASSWORD = "123456"
 
-with session_factory() as session:
+with Session() as session:
     client = session.scalar(select(Client).where(func.lower(Client.name) == CLIENT_NAME))
     if not client:
         print("ERROR: No client named IE. Clients in database:")
