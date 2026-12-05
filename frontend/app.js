@@ -33,6 +33,11 @@ const state = {
 
 const $ = (id) => document.getElementById(id);
 
+/** Old cached index.html used blankBtn; keep exports working until the tablet reloads. */
+function pdfExportBtn() {
+  return $("pdfBtn") || $("blankBtn");
+}
+
 function reloadApp() {
   const stamp = Date.now();
   const next = new URL(window.location.href);
@@ -393,10 +398,11 @@ function applyFormatChrome() {
   const incoming = isIncoming();
   const named = isNamedFormat();
   const htmlReport = usesHtmlTemplate();
-  const pdfBtn = $("pdfBtn");
+  const hasJob = Boolean(state.job);
+  const pdfBtn = pdfExportBtn();
   const htmlBtn = $("htmlBtn");
-  if (pdfBtn) pdfBtn.hidden = !named;
-  if (htmlBtn) htmlBtn.hidden = !named || !htmlReport;
+  if (pdfBtn) pdfBtn.hidden = !hasJob;
+  if (htmlBtn) htmlBtn.hidden = !hasJob || !htmlReport;
   $("work")?.classList.toggle("no-ctq-header", named);
   const family = state.formatSpec?.family || (incoming ? "incoming" : "");
   $("incomingHead").hidden = !incoming;
@@ -997,7 +1003,7 @@ function wire() {
   $("addRowBtn").addEventListener("click", addBalloon);
   $("pageFilter").addEventListener("change", () => renderGrid());
   $("areaFilter").addEventListener("change", () => renderGrid());
-  $("pdfBtn").addEventListener("click", () => {
+  pdfExportBtn()?.addEventListener("click", () => {
     const named = isNamedFormat();
     const label = $("reportFormat").selectedOptions[0]?.textContent || "report";
     const name = named ? `${label}.pdf` : "report.pdf";
@@ -1246,6 +1252,10 @@ function showApp(user) {
 
 async function boot() {
   detectDevice();
+  if (deviceBridge() && !$("htmlBtn") && !sessionStorage.getItem("ie-old-shell-hint")) {
+    sessionStorage.setItem("ie-old-shell-hint", "1");
+    toast('Tap "Reload latest version" on the login screen if Download HTML is missing.');
+  }
   try {
     const user = await api("/api/me");
     showApp(user);
