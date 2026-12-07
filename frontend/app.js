@@ -173,14 +173,16 @@ function paintRow(tr, row) {
   evaluate(row);
   tr.className = `result-${row.result}`;
   const result = tr.querySelector(".status");
-  result.replaceChildren();
-  const pill = document.createElement("span");
-  pill.className = "pill-result";
-  pill.textContent = RESULT_LABEL[row.result] || row.result;
-  const why = document.createElement("span");
-  why.className = "why";
-  why.textContent = (row.reasons || []).join(" · ");
-  result.append(pill, why);
+  if (result) {
+    result.replaceChildren();
+    const pill = document.createElement("span");
+    pill.className = "pill-result";
+    pill.textContent = RESULT_LABEL[row.result] || row.result;
+    const why = document.createElement("span");
+    why.className = "why";
+    why.textContent = (row.reasons || []).join(" · ");
+    result.append(pill, why);
+  }
   tr.querySelectorAll("td[data-measure]").forEach((cell) => {
     cell.classList.remove("cell-pass", "cell-boundary", "cell-fail", "cell-missed", "cell-review", "cell-na");
     const status = row[cell.dataset.measure === "m1" ? "m1_status" : "m2_status"];
@@ -262,15 +264,7 @@ function renderGrid() {
       cells.push(field(row, "instrument_id", "instrument"));
     }
     observationFields().forEach((name) => cells.push(field(row, name, "measure")));
-    if (family === "tmx") {
-      cells.push(field(row, "sheet_result", "sheet-result"));
-    } else if (family !== "mechanical") {
-      cells.push(field(row, "sheet_result", "sheet-result"));
-    }
     tr.append(...cells);
-    const result = document.createElement("td");
-    result.className = "status";
-    tr.append(result);
     const actions = document.createElement("td");
     actions.className = "row-actions";
     const remove = document.createElement("button");
@@ -394,12 +388,9 @@ async function refreshFormatSpec() {
 function applyFormatChrome() {
   const incoming = isIncoming();
   const named = isNamedFormat();
-  const htmlReport = usesHtmlTemplate();
   const hasJob = Boolean(state.job);
   const pdfBtn = pdfExportBtn();
-  const htmlBtn = $("htmlBtn");
   if (pdfBtn) pdfBtn.hidden = !hasJob;
-  if (htmlBtn) htmlBtn.hidden = !hasJob || !htmlReport;
   $("work")?.classList.toggle("no-ctq-header", named);
   const family = state.formatSpec?.family || (incoming ? "incoming" : "");
   $("incomingHead").hidden = !incoming;
@@ -424,15 +415,15 @@ function applyFormatChrome() {
   const obsHeads = serialHead ? [serialHead] : labels;
   let heads;
   if (family === "tmx") {
-    heads = ["Sl no", "Parameter Description", "Dim", "Tol", "Instrument Used", ...labels, "Result", "Status", ""];
+    heads = ["Sl no", "Parameter Description", "Dim", "Tol", "Instrument Used", ...labels, ""];
   } else if (tata) {
-    heads = ["Sr", "Parameters", "Specification", "Zone", "Tol.", "Instrument", "Inst. ID", ...obsHeads, "Remarks", "Status", ""];
+    heads = ["Sr", "Parameters", "Specification", "Zone", "Tol.", "Instrument", "Inst. ID", ...obsHeads, ""];
   } else if (family === "mechanical") {
-    heads = ["Sr", "Parameters", "Specification", "Zone", "Tol.", "Instrument", ...labels, "Remarks", "Status", ""];
+    heads = ["Sr", "Parameters", "Specification", "Zone", "Tol.", "Instrument", ...labels, ""];
   } else if (named && labels.length) {
-    heads = ["Sl", "Parameter", "Specification", "Tolerance", "Tool", ...labels, "Remark", "Status", ""];
+    heads = ["Sl", "Parameter", "Specification", "Tolerance", "Tool", ...labels, ""];
   } else {
-    heads = ["Sl no", "Parameter Description", "Dim", "Tol", "Instrument Used", "Actual (T/W)", "Actual (F/W)", "Result", "Status", ""];
+    heads = ["Sl no", "Parameter Description", "Dim", "Tol", "Instrument Used", "Actual (T/W)", "Actual (F/W)", ""];
   }
   const row = $("grid").tHead.rows[0];
   row.replaceChildren();
@@ -1008,10 +999,6 @@ function wire() {
     const name = named ? `${label}.pdf` : "report.pdf";
     download(named ? "incoming.pdf" : "blank.pdf", name).catch((error) => toast(error.message));
   });
-  $("htmlBtn")?.addEventListener("click", () => {
-    const label = $("reportFormat").selectedOptions[0]?.textContent || "report";
-    download("incoming.html", `${label}.html`).catch((error) => toast(error.message));
-  });
   $("xlsxBtn").addEventListener("click", () => {
     const named = isNamedFormat();
     const name = named ? `${$("reportFormat").selectedOptions[0].textContent}.xlsx` : "inspection.xlsx";
@@ -1238,10 +1225,6 @@ function showApp(user) {
 
 async function boot() {
   detectDevice();
-  if (deviceBridge() && !$("htmlBtn") && !sessionStorage.getItem("ie-old-shell-hint")) {
-    sessionStorage.setItem("ie-old-shell-hint", "1");
-    toast('Tap "Reload latest version" on the login screen if Download HTML is missing.');
-  }
   try {
     const user = await api("/api/me");
     showApp(user);

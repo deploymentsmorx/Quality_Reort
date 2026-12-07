@@ -279,10 +279,15 @@ def _payload(kind: str, job: dict, rows: list[dict]) -> dict:
 
 def _inject_pdf_styles(html: str, kind: str) -> str:
     """Do not override template colours/fonts — only hide the edit bar for PDF."""
-    patch = """
+    landscape = kind == "tata_mechanical"
+    page = "A4 landscape" if landscape else "A4"
+    sheet = ".sheet { max-width: none !important; width: 100% !important; margin: 0 auto !important; }" if landscape else ""
+    patch = f"""
 <style id="ie-pdf-fit">
-.bar { display: none !important; }
-body { background: #fff !important; }
+.bar {{ display: none !important; }}
+body {{ background: #fff !important; }}
+{sheet}
+@page {{ size: {page}; margin: 8mm; }}
 </style>
 """
     if "</head>" in html:
@@ -291,10 +296,10 @@ body { background: #fff !important; }
 
 
 def _pdf_page_rect(kind: str):
-    """Match sagar_report masters: Metso/Tata/TMX portrait; IE Master landscape."""
+    """Metso and TMX stay portrait. TATA and IE Master are landscape."""
     import pymupdf as fitz
 
-    if kind == "ie_master":
+    if kind in {"ie_master", "tata_mechanical"}:
         full = fitz.paper_rect("a4-l")
     else:
         full = fitz.paper_rect("a4")
