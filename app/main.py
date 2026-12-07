@@ -1012,8 +1012,8 @@ def _run_incoming_upload(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     from app.ocr_pipeline import normalize_report_date, resolve_report_date
 
-    # New upload in same format replaces prior header + readings from THIS sheet.
-    header_fields = {
+    # New upload in same format: wipe prior computerized header, then apply THIS sheet.
+    header_fields = (
         "part_number",
         "part_name",
         "drawing_number",
@@ -1041,11 +1041,10 @@ def _run_incoming_upload(
         "inspection_result",
         "prepared_by",
         "approved_by",
-    }
+    )
+    meta = read.get("meta") or {}
     for field in header_fields:
-        if field not in read["meta"]:
-            continue
-        value = read["meta"].get(field)
+        value = meta.get(field, "")
         if field == "report_date":
             job.report_date = normalize_report_date(str(value or "")) or str(value or "")
             continue
@@ -1055,9 +1054,13 @@ def _run_incoming_upload(
         job.report_date = resolve_report_date("", fill_missing=True)
     job.report_format = format_id
     spec = FORMATS[format_id]
-    job.part_number = job.part_number or spec["part_number"]
-    job.part_name = job.part_name or spec["part_name"]
-    job.drawing_number = job.drawing_number or job.part_number or spec["part_number"]
+    # Format catalog part only if the sheet truly had no part identity.
+    if not str(job.part_number or "").strip():
+        job.part_number = spec["part_number"]
+    if not str(job.part_name or "").strip():
+        job.part_name = spec["part_name"]
+    if not str(job.drawing_number or "").strip():
+        job.drawing_number = job.part_number or spec["part_number"]
     _replace_rows(session, job, read["rows"])
     summary = {
         "matched": len(read["rows"]),

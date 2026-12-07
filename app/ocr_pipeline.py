@@ -686,7 +686,7 @@ def read_incoming(payload: bytes, filename: str, kind: str) -> dict:
         "drawing_number": part_number,
         "lot_size": _clean_cell(parsed.get("lot_size") or parsed.get("lot_no")),
         "revision": _clean_cell(parsed.get("issue_no") or parsed.get("rev_no")),
-        "customer": _clean_cell(parsed.get("customer_name")) or spec.get("customer") or "",
+        "customer": _clean_cell(parsed.get("customer_name")),
         "supplier_name": _clean_cell(parsed.get("supplier_name")),
         "company_name": _clean_cell(parsed.get("location")),
         "report_date": resolve_report_date(_clean_cell(parsed.get("report_date")), fill_missing=True),

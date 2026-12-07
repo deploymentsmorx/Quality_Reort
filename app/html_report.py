@@ -173,13 +173,18 @@ def _fill_metso_record(record: dict, job: dict, rows: list[dict], kind: str) -> 
     return data
 
 
+def _sheet(job: dict, key: str) -> str:
+    """Latest upload value only — never reuse template sample computerized data."""
+    return str(job.get(key) or "").strip()
+
+
 def _fill_tmx(pack: dict, job: dict, rows: list[dict]) -> dict:
     import copy
 
     header = copy.deepcopy(pack["header"])
-    header["supplier"] = job.get("supplier_name") or header.get("supplier") or ""
-    header["date"] = job.get("report_date") or header.get("date") or ""
-    header["sl"] = job.get("serial_number") or header.get("sl") or ""
+    header["supplier"] = _sheet(job, "supplier_name")
+    header["date"] = _sheet(job, "report_date")
+    header["sl"] = _sheet(job, "serial_number")
     pages = copy.deepcopy(pack["pages"])
     for page in pages:
         for item in page:
@@ -231,36 +236,33 @@ def _fill_tata(pack: dict, job: dict, rows: list[dict]) -> dict:
     import copy
 
     header = copy.deepcopy(pack["header"])
-    # Prefer values from the latest uploaded sheet (job), else template defaults.
-    loc = str(job.get("company_name") or "").strip()
+    # Brand constants may stay; every sheet-specific field comes from THIS upload.
+    loc = _sheet(job, "company_name")
     if not loc or loc.upper().startswith("TATA"):
-        loc = header.get("loc") or "ECity/Vemagal"
+        loc = "ECity/Vemagal"
     header["loc"] = loc
-    header["supplier"] = job.get("supplier_name") or header.get("supplier") or "INGENIOUS ENGINEERING PVT LTD"
-    header["drg"] = job.get("part_number") or header.get("drg") or ""
-    header["desc"] = job.get("part_name") or header.get("desc") or ""
-    header["raw"] = job.get("material") or header.get("raw") or ""
-    header["fin"] = job.get("finish_treatment") or header.get("fin") or ""
-    header["qty"] = job.get("mass") or header.get("qty") or ""
-    header["lot"] = job.get("lot_size") or header.get("lot") or ""
-    header["sample"] = job.get("sample_size") or header.get("sample") or ""
-    header["po"] = job.get("po_number") or header.get("po") or ""
-    doc = str(job.get("doc_number") or "").strip()
-    if doc and not doc.upper().startswith("HQA-TMP"):
-        header["irn"] = doc
-    else:
-        header["irn"] = header.get("irn") or "IE-R-02"
-    header["date"] = job.get("report_date") or header.get("date") or ""
-    header["wo"] = job.get("work_order") or header.get("wo") or ""
-    header["part"] = job.get("serial_number") or header.get("part") or ""
-    header["issue"] = job.get("revision") or header.get("issue") or ""
-    header["route"] = job.get("grn_number") or header.get("route") or ""
-    header["heat"] = job.get("heat_no") or header.get("heat") or ""
-    header["proj"] = job.get("project_no") or header.get("proj") or ""
-    header["stage"] = job.get("stage") or header.get("stage") or ""
-    header["test"] = job.get("test_reports") or header.get("test") or ""
-    header["prev"] = job.get("previous_fai") or header.get("prev") or ""
-    header["visual"] = job.get("visual_inspection") or header.get("visual") or ""
+    header["supplier"] = _sheet(job, "supplier_name") or "INGENIOUS ENGINEERING PVT LTD"
+    header["drg"] = _sheet(job, "part_number")
+    header["desc"] = _sheet(job, "part_name")
+    header["raw"] = _sheet(job, "material")
+    header["fin"] = _sheet(job, "finish_treatment")
+    header["qty"] = _sheet(job, "mass")
+    header["lot"] = _sheet(job, "lot_size")
+    header["sample"] = _sheet(job, "sample_size")
+    header["po"] = _sheet(job, "po_number")
+    doc = _sheet(job, "doc_number")
+    header["irn"] = doc if doc and not doc.upper().startswith("HQA-TMP") else ""
+    header["date"] = _sheet(job, "report_date")
+    header["wo"] = _sheet(job, "work_order")
+    header["part"] = _sheet(job, "serial_number")
+    header["issue"] = _sheet(job, "revision")
+    header["route"] = _sheet(job, "grn_number")
+    header["heat"] = _sheet(job, "heat_no")
+    header["proj"] = _sheet(job, "project_no")
+    header["stage"] = _sheet(job, "stage")
+    header["test"] = _sheet(job, "test_reports")
+    header["prev"] = _sheet(job, "previous_fai")
+    header["visual"] = _sheet(job, "visual_inspection")
 
     sheets = copy.deepcopy(pack["sheets"])
     for sheet in sheets:
@@ -291,24 +293,24 @@ def _fill_ie(pack: dict, job: dict, rows: list[dict]) -> dict:
     import copy
 
     header = copy.deepcopy(pack["header"])
-    header["loc"] = job.get("company_name") or header.get("loc") or "ECity/Vemagal"
-    header["supplier"] = job.get("supplier_name") or header.get("supplier") or "INGENIOUS ENGINEERING PVT LTD"
-    header["drg"] = job.get("part_number") or header.get("drg") or ""
-    header["desc"] = job.get("part_name") or header.get("desc") or ""
-    header["raw"] = job.get("material") or header.get("raw") or ""
-    header["fin"] = job.get("finish_treatment") or header.get("fin") or ""
-    header["qty"] = job.get("mass") or header.get("qty") or "01"
-    header["lot"] = job.get("lot_size") or header.get("lot") or ""
-    header["sample"] = job.get("sample_size") or header.get("sample") or ""
-    header["po"] = job.get("po_number") or header.get("po") or ""
-    header["irn"] = job.get("doc_number") or header.get("irn") or ""
-    header["date"] = job.get("report_date") or header.get("date") or ""
-    header["issue"] = job.get("revision") or header.get("issue") or ""
-    header["mr"] = job.get("grn_number") or header.get("mr") or ""
-    header["route"] = job.get("work_order") or header.get("route") or ""
-    header["part"] = job.get("serial_number") or header.get("part") or "10-01"
-    header["heat"] = job.get("drawing_number") or header.get("heat") or ""
-    header["proj"] = job.get("customer") or header.get("proj") or ""
+    header["loc"] = _sheet(job, "company_name") or "ECity/Vemagal"
+    header["supplier"] = _sheet(job, "supplier_name") or "INGENIOUS ENGINEERING PVT LTD"
+    header["drg"] = _sheet(job, "part_number")
+    header["desc"] = _sheet(job, "part_name")
+    header["raw"] = _sheet(job, "material")
+    header["fin"] = _sheet(job, "finish_treatment")
+    header["qty"] = _sheet(job, "mass")
+    header["lot"] = _sheet(job, "lot_size")
+    header["sample"] = _sheet(job, "sample_size")
+    header["po"] = _sheet(job, "po_number")
+    header["irn"] = _sheet(job, "doc_number")
+    header["date"] = _sheet(job, "report_date")
+    header["issue"] = _sheet(job, "revision")
+    header["mr"] = _sheet(job, "grn_number")
+    header["route"] = _sheet(job, "work_order")
+    header["part"] = _sheet(job, "serial_number")
+    header["heat"] = _sheet(job, "heat_no") or _sheet(job, "drawing_number")
+    header["proj"] = _sheet(job, "project_no") or _sheet(job, "customer")
 
     sheets = copy.deepcopy(pack["sheets"])
     for sheet in sheets:
@@ -346,13 +348,13 @@ def _fill_tld_mini(pack: dict, job: dict, rows: list[dict]) -> dict:
     import copy
 
     header = copy.deepcopy(pack.get("header") or {})
-    header["client"] = job.get("customer") or header.get("client") or "TLD (India) Pvt Ltd"
-    header["model"] = job.get("part_name") or header.get("model") or ""
-    header["pn"] = job.get("part_number") or header.get("pn") or ""
-    header["chassis"] = job.get("job_number") or header.get("chassis") or ""
-    header["date"] = job.get("report_date") or header.get("date") or ""
-    header["sno"] = job.get("serial_number") or header.get("sno") or ""
-    header["unit"] = job.get("mass") or header.get("unit") or ""
+    header["client"] = _sheet(job, "customer") or "TLD (India) Pvt Ltd"
+    header["model"] = _sheet(job, "part_name")
+    header["pn"] = _sheet(job, "part_number")
+    header["chassis"] = _sheet(job, "job_number")
+    header["date"] = _sheet(job, "report_date")
+    header["sno"] = _sheet(job, "serial_number")
+    header["unit"] = _sheet(job, "mass")
 
     items = copy.deepcopy(pack.get("rows") or [])
     data_rows = [item for item in items if item.get("sec") is None]
@@ -395,15 +397,15 @@ def _fill_ctq(pack: dict, job: dict, rows: list[dict]) -> dict:
     import copy
 
     header = copy.deepcopy(pack.get("header") or {})
-    header["company"] = job.get("company_name") or header.get("company") or "Ingenious engineering Pvt Ltd"
-    header["doc"] = job.get("doc_number") or header.get("doc") or "IEPL/F/CTQ/03"
-    header["customer"] = job.get("customer") or header.get("customer") or ""
-    header["drg"] = job.get("drawing_number") or job.get("part_number") or header.get("drg") or ""
-    header["part"] = job.get("part_name") or header.get("part") or ""
-    header["date"] = job.get("report_date") or header.get("date") or ""
-    header["shift"] = job.get("work_order") or header.get("shift") or ""
-    header["inspected"] = job.get("prepared_by") or header.get("inspected") or ""
-    header["approved"] = job.get("approved_by") or header.get("approved") or ""
+    header["company"] = _sheet(job, "company_name") or "Ingenious engineering Pvt Ltd"
+    header["doc"] = _sheet(job, "doc_number") or "IEPL/F/CTQ/03"
+    header["customer"] = _sheet(job, "customer")
+    header["drg"] = _sheet(job, "drawing_number") or _sheet(job, "part_number")
+    header["part"] = _sheet(job, "part_name")
+    header["date"] = _sheet(job, "report_date")
+    header["shift"] = _sheet(job, "work_order")
+    header["inspected"] = _sheet(job, "prepared_by")
+    header["approved"] = _sheet(job, "approved_by")
 
     pages = copy.deepcopy(pack.get("pages") or [])
     for page in pages:
@@ -445,7 +447,7 @@ def _fill_annexure(pack: dict, job: dict, rows: list[dict]) -> dict:
     import copy
 
     header = copy.deepcopy(pack.get("header") or {})
-    header["assembly_ir"] = job.get("doc_number") or header.get("assembly_ir") or ""
+    header["assembly_ir"] = _sheet(job, "doc_number")
 
     items = copy.deepcopy(pack.get("rows") or [])
     for item in items:
@@ -472,17 +474,17 @@ def _fill_pooja(pack: dict, job: dict, rows: list[dict]) -> dict:
     import copy
 
     header = copy.deepcopy(pack["header"])
-    header["supplier"] = job.get("supplier_name") or job.get("company_name") or header.get("supplier") or "POOJA ENGINEERING WORKS"
-    header["drg"] = job.get("part_number") or header.get("drg") or ""
-    header["desc"] = job.get("part_name") or header.get("desc") or ""
-    header["qty"] = job.get("sample_size") or job.get("mass") or header.get("qty") or ""
-    header["sample"] = job.get("sample_size") or header.get("sample") or ""
-    header["lot"] = job.get("lot_size") or header.get("lot") or ""
-    header["irn"] = job.get("doc_number") or header.get("irn") or ""
-    header["date"] = job.get("report_date") or header.get("date") or ""
-    header["issue"] = job.get("revision") or header.get("issue") or ""
-    header["alt"] = job.get("drawing_number") or header.get("alt") or ""
-    header["stage"] = job.get("work_order") or header.get("stage") or ""
+    header["supplier"] = _sheet(job, "supplier_name") or _sheet(job, "company_name") or "POOJA ENGINEERING WORKS"
+    header["drg"] = _sheet(job, "part_number")
+    header["desc"] = _sheet(job, "part_name")
+    header["qty"] = _sheet(job, "sample_size") or _sheet(job, "mass")
+    header["sample"] = _sheet(job, "sample_size")
+    header["lot"] = _sheet(job, "lot_size")
+    header["irn"] = _sheet(job, "doc_number")
+    header["date"] = _sheet(job, "report_date")
+    header["issue"] = _sheet(job, "revision")
+    header["alt"] = _sheet(job, "drawing_number")
+    header["stage"] = _sheet(job, "work_order") or _sheet(job, "stage")
 
     sheets = copy.deepcopy(pack["sheets"])
     for sheet in sheets:
