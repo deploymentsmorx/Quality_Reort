@@ -53,6 +53,7 @@ docker cp "$TMP/frontend/app.js" ie-ctq:/srv/frontend/app.js
 docker cp "$TMP/frontend/index.html" ie-ctq:/srv/frontend/index.html
 docker cp "$TMP/frontend/styles.css" ie-ctq:/srv/frontend/styles.css
 docker exec ie-ctq mkdir -p /srv/frontend/report-templates/assets
+docker exec ie-ctq mkdir -p /srv/frontend/report-templates/assets
 docker cp "$TMP/frontend/report-templates/." ie-ctq:/srv/frontend/report-templates/
 docker cp "$TMP/scripts/." ie-ctq:/srv/scripts/
 
