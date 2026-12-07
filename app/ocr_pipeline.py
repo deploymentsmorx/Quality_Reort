@@ -300,11 +300,12 @@ def _incoming_page_cap(kind: str, family: str) -> int:
     if family == "tmx":
         return 12
     if kind == "tata_mechanical":
-        return 4
+        return 8
     if kind == "pooja_mechanical":
-        return 4
+        return 6
     if kind == "ie_mechanical":
-        return 4
+        return 6
+
 
     if kind == "annexure_ir":
         return 1
@@ -343,6 +344,7 @@ def _hits_from_parsed(parsed: dict, measure_keys: list[str]) -> tuple[dict, list
         spec = _clean_cell(item.get("specification") or item.get("nominal"))
         zone = _clean_cell(item.get("zone") or item.get("class"))
         hit = {
+            "code": code,
             "observations": obs,
             "remark": _clean_cell(item.get("remark") or item.get("remarks") or item.get("result")),
             "parameter": parameter,
@@ -413,6 +415,64 @@ def _apply_incoming_hit(row: dict, hit: dict, measure_keys: list[str]) -> bool:
         row["instrument_id"] = str(hit["instrument_id"]).strip()
         touched = True
     return touched
+
+
+def _row_from_ocr_hit(hit: dict, page_no: int, sort_index: int, measure_keys: list[str]) -> dict:
+    """Build a job row entirely from THIS upload page — no static template keys."""
+    code = str(hit.get("code") or "").strip()
+    param = str(hit.get("parameter") or "").strip()
+    label = _param_label(param) if param else ""
+    if label and label.isdigit():
+        label = ""
+    characteristic = f"{code}  {label}".strip() if code and label else (param or code)
+    row = {
+        "page_no": page_no,
+        "work_area": f"Sheet {page_no}",
+        "balloon_no": code or str(sort_index + 1),
+        "characteristic": characteristic,
+        "nominal": str(hit.get("specification") or "").strip(),
+        "tol_text": str(hit.get("tolerance") or "").strip(),
+        "tol_plus": None,
+        "tol_minus": None,
+        "unit": str(hit.get("zone") or "").strip(),
+        "instrument": str(hit.get("instrument") or "").strip(),
+        "instrument_id": str(hit.get("instrument_id") or "").strip(),
+        "sheet_result": str(hit.get("remark") or "").strip(),
+        "ocr_note": "",
+        "sort_index": sort_index,
+        "m1_confident": True,
+        "m2_confident": True,
+        "m1_source": "ocr",
+        "m2_source": "ocr",
+    }
+    for index, key_name in enumerate(measure_keys):
+        value = ""
+        if index < len(hit.get("observations") or []):
+            value = str(hit["observations"][index] or "").strip()
+        row[key_name] = value
+    for index in range(len(measure_keys), 10):
+        row[f"m{index + 1}"] = ""
+    return row
+
+
+def _mechanical_open_prompt(spec: dict, kind: str, family: str, measure_keys: list[str], page_no: int, total_pages: int) -> str:
+    title = spec.get("title") or "INSPECTION REPORT"
+    return (
+        f"This is page {page_no} of {total_pages} of a photographed {title}. It may be rotated. "
+        "Do NOT use any remembered part numbers or sample rows. Read ONLY what is printed or written on THIS page. "
+        "Header fields may be computerized or pen. "
+        "Extract EVERY table row that has an Sr / CH. NO. on this page, including DIMENSION, FILLET WELD, ANGLE, and section title rows. "
+        "For each row copy: code (Sr), parameter, specification, zone, tolerance, instrument, instrument_id, "
+        f"observations (exactly {len(measure_keys)} strings left-to-right for Actual Dimensions; empty if blank), "
+        "and remark. Actual values may be handwritten pen or typed. "
+        "Return ONLY JSON with keys: part_number, part_name, part_drawing_no, description, rev_no, issue_no, "
+        "po_no, grn_no, route_card_no, supplier_name, customer_name, location, report_date, date, "
+        "serial_number, part_serial_no, sample_size, lot_size, qty_offered, inspection_report_no, "
+        "previous_fai, previous_fai_no_and_date, project_no, work_order, work_order_receipt_no, heat_no, "
+        "raw_material, finishing, test_reports, stage, visual_inspection, sheet_no, result, prepared_by, "
+        "approved_by, rows. "
+        f"Format: {spec['name']}. Page {page_no} of {total_pages}."
+    )
 
 
 def _merge_incoming(base: list[dict], by_code: dict[str, dict], ordered: list[dict], measure_keys: list[str]) -> int:
@@ -712,15 +772,38 @@ def read_incoming(payload: bytes, filename: str, kind: str) -> dict:
     ordered: list[dict] = []
     parsed_meta: dict = {}
 
-    # Multi-page mechanical/TATA (and TMX): OCR each page against that sheet's rows.
-    # Bundling all pages in one vision call often fills only page 1.
-    per_page = family in {"tmx", "mechanical"} or len(images) > 1
-    if per_page:
+    # TATA/mechanical: every uploaded page is OCR'd openly; rows come from the scan (no static Pitch/etc).
+    if family == "mechanical" or kind in {"tata_mechanical", "pooja_mechanical", "ie_mechanical"}:
+        built: list[dict] = []
+        for page_no, image in enumerate(images, start=1):
+            prompt = _mechanical_open_prompt(spec, kind, family, measure_keys, page_no, len(images))
+            content: list[dict] = [{"type": "text", "text": prompt}]
+            content.append(
+                {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": _jpeg_b64(image)}}
+            )
+            message = _create(client, model, content)
+            parsed = _parse_json(_message_text(message))
+            if page_no == 1 or not parsed_meta:
+                parsed_meta = parsed
+            _page_by_code, page_ordered = _hits_from_parsed(parsed, measure_keys)
+            for hit in page_ordered:
+                has_key = any(
+                    str(hit.get(field) or "").strip()
+                    for field in ("parameter", "specification", "zone", "tolerance", "instrument", "instrument_id")
+                )
+                has_val = any(str(v or "").strip() for v in (hit.get("observations") or []))
+                has_code = str(hit.get("code") or "").strip()
+                if not (has_key or has_val or has_code):
+                    continue
+                built.append(_row_from_ocr_hit(hit, page_no, len(built), measure_keys))
+        base = built
+        filled = sum(1 for row in base if any(str(row.get(k) or "").strip() for k in measure_keys))
+        parsed = parsed_meta or {}
+    elif family == "tmx" or len(images) > 1:
         for page_no, image in enumerate(images, start=1):
             page_rows = [
                 row for row in base if int(row.get("page_no") or 1) == page_no and _incoming_measurable(row)
             ]
-            # If template page tags are missing, read this image against rows not filled yet.
             if not page_rows and page_no > 1:
                 page_rows = [
                     row
@@ -737,7 +820,7 @@ def read_incoming(payload: bytes, filename: str, kind: str) -> dict:
                 for row in page_rows
             ]
             prompt = _incoming_prompt(spec, kind, family, measure_keys, catalog, page_no)
-            content: list[dict] = [{"type": "text", "text": prompt}]
+            content = [{"type": "text", "text": prompt}]
             content.append(
                 {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": _jpeg_b64(image)}}
             )
@@ -748,6 +831,15 @@ def read_incoming(payload: bytes, filename: str, kind: str) -> dict:
             page_by_code, page_ordered = _hits_from_parsed(parsed, measure_keys)
             by_code.update(page_by_code)
             ordered.extend(page_ordered)
+        for row in base:
+            if not _incoming_measurable(row):
+                continue
+            for key_name in measure_keys:
+                row[key_name] = ""
+            row["sheet_result"] = ""
+            row["ocr_note"] = ""
+        filled = _merge_incoming(base, by_code, ordered, measure_keys)
+        parsed = parsed_meta
     else:
         measurable = [row for row in base if _incoming_measurable(row)]
         catalog = [
@@ -763,17 +855,15 @@ def read_incoming(payload: bytes, filename: str, kind: str) -> dict:
         message = _create(client, model, content)
         parsed_meta = _parse_json(_message_text(message))
         by_code, ordered = _hits_from_parsed(parsed_meta, measure_keys)
-
-    # Fresh fill: clear prior Actual values on every template row, then apply THIS sheet.
-    for row in base:
-        if not _incoming_measurable(row):
-            continue
-        for key_name in measure_keys:
-            row[key_name] = ""
-        row["sheet_result"] = ""
-        row["ocr_note"] = ""
-    filled = _merge_incoming(base, by_code, ordered, measure_keys)
-    parsed = parsed_meta
+        for row in base:
+            if not _incoming_measurable(row):
+                continue
+            for key_name in measure_keys:
+                row[key_name] = ""
+            row["sheet_result"] = ""
+            row["ocr_note"] = ""
+        filled = _merge_incoming(base, by_code, ordered, measure_keys)
+        parsed = parsed_meta
     part_number = (
         _clean_cell(parsed.get("part_number") or parsed.get("part_drawing_no")) or spec["part_number"]
     )

@@ -265,50 +265,45 @@ def _fill_tata(pack: dict, job: dict, rows: list[dict]) -> dict:
     header["prev"] = _sheet(job, "previous_fai")
     header["visual"] = _sheet(job, "visual_inspection")
 
-    sheets = copy.deepcopy(pack["sheets"])
-    # Always start from the empty Word layout, then write THIS upload only.
-    for sheet in sheets:
-        for item in sheet.get("rows") or []:
-            item["p"] = ""
-            item["s"] = ""
-            item["z"] = ""
-            item["t"] = ""
-            item["i"] = ""
-            item["id"] = ""
-            item["v"] = ["", "", "", "", "", ""]
-            item["rmk"] = ""
-    row_map = {int(row.get("sort_index") or 0): row for row in rows}
-    cursor = 0
-    for sheet in sheets:
-        for item in sheet.get("rows") or []:
-            hit = row_map.get(cursor)
-            cursor += 1
-            if not hit:
-                continue
-            param = _text(hit, "characteristic")
-            if param:
+    # Build one output sheet per uploaded page from THIS scan only (no static Pitch/part rows).
+    by_page: dict[int, list[dict]] = {}
+    for row in rows:
+        page = int(row.get("page_no") or 1)
+        by_page.setdefault(page, []).append(row)
+    sheets: list[dict] = []
+    if not by_page:
+        # Blank Word form until an upload arrives.
+        sheets = copy.deepcopy(pack.get("sheets") or [{"rows": []}])
+        for sheet in sheets:
+            for item in sheet.get("rows") or []:
+                item["p"] = item["s"] = item["z"] = item["t"] = item["i"] = item["id"] = ""
+                item["v"] = ["", "", "", "", "", ""]
+                item["rmk"] = ""
+    else:
+        for page in sorted(by_page):
+            sheet_rows = []
+            for hit in by_page[page]:
+                param = _text(hit, "characteristic")
                 label = param.split("  ", 1)[-1] if "  " in param else param
-                # Skip bare Sr-only labels like "1" so empty template stays clean until real keys arrive.
-                if label and not label.isdigit():
-                    item["p"] = label
-            if _text(hit, "nominal"):
-                item["s"] = _text(hit, "nominal")
-            if _text(hit, "unit"):
-                item["z"] = _text(hit, "unit")
-            if _text(hit, "tol_text"):
-                item["t"] = _text(hit, "tol_text")
-            if _text(hit, "instrument"):
-                item["i"] = _text(hit, "instrument")
-            if _text(hit, "instrument_id"):
-                item["id"] = _text(hit, "instrument_id")
-            # Word has 6 sample columns under Part SR / Actual Dimensions.
-            vals = [_text(hit, key) for key in ("m1", "m2", "m3", "m4", "m5", "m6")]
-            while len(vals) < 6:
-                vals.append("")
-            item["v"] = vals[:6]
-            item["rmk"] = _text(hit, "sheet_result") or _text(hit, "ocr_note")
-            if not item["sl"]:
-                item["sl"] = _text(hit, "balloon_no") or item.get("sl", "")
+                if label.isdigit():
+                    label = ""
+                vals = [_text(hit, key) for key in ("m1", "m2", "m3", "m4", "m5", "m6")]
+                while len(vals) < 6:
+                    vals.append("")
+                sheet_rows.append(
+                    {
+                        "sl": _text(hit, "balloon_no") or str(len(sheet_rows) + 1),
+                        "p": label,
+                        "s": _text(hit, "nominal"),
+                        "z": _text(hit, "unit"),
+                        "t": _text(hit, "tol_text"),
+                        "i": _text(hit, "instrument"),
+                        "id": _text(hit, "instrument_id"),
+                        "v": vals[:6],
+                        "rmk": _text(hit, "sheet_result") or _text(hit, "ocr_note"),
+                    }
+                )
+            sheets.append({"rows": sheet_rows})
     sheets = _prune_tata_sheets(sheets)
     return {"header": header, "sheets": sheets}
 
