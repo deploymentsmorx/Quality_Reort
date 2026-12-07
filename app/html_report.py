@@ -219,7 +219,8 @@ def _fill_tata(pack: dict, job: dict, rows: list[dict]) -> dict:
     import copy
 
     header = copy.deepcopy(pack["header"])
-    header["loc"] = job.get("company_name") or header.get("loc") or "ECity/Vemagal"
+    # Location stays as on Word (ECity/Vemagal); do not overwrite with company brand.
+    header["loc"] = header.get("loc") or "ECity/Vemagal"
     header["supplier"] = job.get("supplier_name") or header.get("supplier") or "INGENIOUS ENGINEERING PVT LTD"
     header["drg"] = job.get("part_number") or header.get("drg") or ""
     header["desc"] = job.get("part_name") or header.get("desc") or ""
@@ -240,7 +241,7 @@ def _fill_tata(pack: dict, job: dict, rows: list[dict]) -> dict:
     sheets = copy.deepcopy(pack["sheets"])
     for sheet in sheets:
         for item in sheet.get("rows") or []:
-            item["v"] = ""
+            item["v"] = ["", "", "", "", "", ""]
             item["rmk"] = ""
     row_map = {int(row.get("sort_index") or 0): row for row in rows}
     cursor = 0
@@ -250,7 +251,11 @@ def _fill_tata(pack: dict, job: dict, rows: list[dict]) -> dict:
             cursor += 1
             if not hit:
                 continue
-            item["v"] = _text(hit, "m1")
+            # Word has 6 sample columns under Part SR / Actual Dimensions.
+            vals = [_text(hit, key) for key in ("m1", "m2", "m3", "m4", "m5", "m6")]
+            while len(vals) < 6:
+                vals.append("")
+            item["v"] = vals[:6]
             item["rmk"] = _text(hit, "sheet_result") or _text(hit, "ocr_note")
             if hit.get("instrument_id"):
                 item["id"] = hit["instrument_id"]

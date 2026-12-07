@@ -169,7 +169,7 @@ MECHANICAL_FORMATS: dict[str, dict] = {
         "customer": "",
         "form_no": "HQA-TMP12",
         "form_rev": "",
-        "obs_groups": [("Actual", 1)],
+        "obs_groups": [("Actual", 6)],
         "rows": _tata_rows(),
     },
     "pooja_mechanical": {

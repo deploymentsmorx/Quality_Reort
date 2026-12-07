@@ -1325,7 +1325,8 @@ async function chooseFormat(id) {
   state.job.part_name = spec.part_name;
   state.job.company_name = spec.company || state.job.company_name;
   if (id === "tata_mechanical") {
-    state.job.company_name = "TATA ADVANCED SYSTEMS";
+    // Keep Word Location (ECity/Vemagal); brand is the format name, not the Location cell.
+    state.job.company_name = state.job.company_name || "ECity/Vemagal";
   }
   state.job.customer = spec.customer || state.job.customer;
   if (spec.form_no) state.job.doc_number = `${spec.form_no} ${spec.form_rev || ""} ${spec.form_date || ""}`.trim();

@@ -283,7 +283,7 @@ def html_format_specs() -> dict[str, dict]:
         "customer": "",
         "form_no": "HQA-TMP12",
         "form_rev": "",
-        "obs_groups": [("Actual", 1)],
+        "obs_groups": [("Actual", 6)],
         "html_template": "Tata_Advanced_Systems_Inspection_R1.html",
         "html_kind": "tata",
         "rows": _tata_rows(pack["tata_mechanical"]["sheets"]),
