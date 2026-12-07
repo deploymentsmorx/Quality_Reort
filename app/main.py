@@ -825,6 +825,32 @@ def create_job(body: JobIn):
         return job_dict(job)
 
 
+def upload_dict(upload: Upload, version: int) -> dict:
+    summary = upload.summary or {}
+    return {
+        "id": upload.id,
+        "version": int(summary.get("version") or version),
+        "filename": upload.filename,
+        "purpose": upload.purpose,
+        "created_at": upload.created_at.isoformat() if upload.created_at else None,
+        "filled_cells": summary.get("filled_cells"),
+        "pages": summary.get("pages"),
+        "format_name": summary.get("format_name") or "",
+        "current": bool(summary.get("current")),
+    }
+
+
+def job_uploads(session: Session, job: Job) -> list[dict]:
+    items = sorted(job.uploads, key=lambda item: item.created_at or utcnow())
+    payload = [upload_dict(item, index) for index, item in enumerate(items, start=1)]
+    if payload:
+        # Latest upload is the active fill shown in the report.
+        for item in payload:
+            item["current"] = False
+        payload[-1]["current"] = True
+    return list(reversed(payload))
+
+
 @app.get("/api/jobs/{job_id}")
 def get_job(job_id: int):
     with db_session() as session:
@@ -834,6 +860,7 @@ def get_job(job_id: int):
             "job": job_dict(job),
             "rows": [row_dict(row, instruments) for row in job.rows],
             "instruments": instruments,
+            "uploads": job_uploads(session, job),
         }
 
 
@@ -1062,6 +1089,7 @@ def _run_incoming_upload(
     if not str(job.drawing_number or "").strip():
         job.drawing_number = job.part_number or spec["part_number"]
     _replace_rows(session, job, read["rows"])
+    version = len(job.uploads) + 1
     summary = {
         "matched": len(read["rows"]),
         "created_rows": len(read["rows"]),
@@ -1071,24 +1099,42 @@ def _run_incoming_upload(
         "warnings": [],
         "pages": read["pages"],
         "format_name": FORMATS[format_id]["name"],
+        "version": version,
+        "current": True,
+        "header": {
+            "supplier_name": job.supplier_name or "",
+            "part_number": job.part_number or "",
+            "part_name": job.part_name or "",
+            "po_number": job.po_number or "",
+            "project_no": getattr(job, "project_no", "") or "",
+            "report_date": job.report_date or "",
+            "sample_size": job.sample_size or "",
+            "lot_size": job.lot_size or "",
+            "doc_number": job.doc_number or "",
+        },
     }
     stored = _store_upload(job, filename, payload)
-    session.add(
-        Upload(
-            job_id=job.id,
-            filename=Path(filename).name,
-            purpose="incoming",
-            stored_path=str(stored),
-            summary=summary,
-        )
+    upload = Upload(
+        job_id=job.id,
+        filename=Path(filename).name,
+        purpose="incoming",
+        stored_path=str(stored),
+        summary=summary,
     )
+    session.add(upload)
     job.updated_at = utcnow()
     session.commit()
     session.refresh(job)
     instruments = instrument_list(session)
     rows = [row_dict(row, instruments) for row in job.rows]
     summary.update(_count_lists(rows))
-    return {"job": job_dict(job), "rows": rows, "summary": summary}
+    return {
+        "job": job_dict(job),
+        "rows": rows,
+        "summary": summary,
+        "upload_id": upload.id,
+        "uploads": job_uploads(session, job),
+    }
 
 
 @app.get("/api/report-formats")
@@ -1130,6 +1176,7 @@ def download_upload(upload_id: int):
         upload = session.get(Upload, upload_id)
         if not upload:
             raise HTTPException(status_code=404, detail="Upload not found.")
+        load_job(session, upload.job_id)
         path = Path(upload.stored_path)
         if not path.is_file() or UPLOADS.resolve() not in path.resolve().parents:
             raise HTTPException(status_code=404, detail="Stored file is missing.")

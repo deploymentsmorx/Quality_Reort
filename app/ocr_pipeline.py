@@ -338,32 +338,43 @@ def _hits_from_parsed(parsed: dict, measure_keys: list[str]) -> tuple[dict, list
         obs = [_clean_cell(value) for value in obs[: len(measure_keys)]]
         while len(obs) < len(measure_keys):
             obs.append("")
+        parameter = _clean_cell(item.get("parameter") or item.get("characteristic"))
+        spec = _clean_cell(item.get("specification") or item.get("nominal"))
+        zone = _clean_cell(item.get("zone") or item.get("class"))
         hit = {
             "observations": obs,
             "remark": _clean_cell(item.get("remark") or item.get("remarks") or item.get("result")),
+            "parameter": parameter,
+            "specification": spec,
+            "zone": zone,
+            "tolerance": _clean_cell(item.get("tolerance") or item.get("tol")),
+            "instrument": _clean_cell(item.get("instrument") or item.get("tool")),
+            "instrument_id": _clean_cell(item.get("instrument_id") or item.get("inst_id")),
         }
         ordered.append(hit)
         if code:
             by_code[code] = hit
-        parameter = _param_label(item.get("parameter") or item.get("characteristic") or "")
-        spec = _clean_cell(item.get("specification") or item.get("nominal")).upper()
-        zone = _clean_cell(item.get("zone") or item.get("class") or "").upper()
-        if parameter and spec:
-            by_code[f"{parameter}|{spec}"] = hit
-            if zone:
-                by_code[f"{parameter}|{spec}|{zone}"] = hit
-        if parameter:
+        param_key = _param_label(parameter)
+        spec_key = spec.upper()
+        zone_key = zone.upper()
+        if param_key and spec_key:
+            by_code[f"{param_key}|{spec_key}"] = hit
+            if zone_key:
+                by_code[f"{param_key}|{spec_key}|{zone_key}"] = hit
+        if param_key:
             # Only use bare parameter when unique later rows won't overwrite wrongly;
             # still useful when Sr is unreadable and there is one Pitch/Thick line.
-            by_code.setdefault(parameter, hit)
-            head = parameter.split()[0]
+            by_code.setdefault(param_key, hit)
+            head = param_key.split()[0]
             if head.isdigit():
                 by_code[str(int(head))] = hit
     return by_code, ordered
 
 
 def _apply_incoming_hit(row: dict, hit: dict, measure_keys: list[str]) -> bool:
+    """Replace Actual values and update KEY columns when the sheet shows them."""
     touched = False
+    # Always clear then set observations so a re-upload drops old values.
     for index, key_name in enumerate(measure_keys):
         value = hit["observations"][index] if index < len(hit["observations"]) else ""
         row[key_name] = value
@@ -372,9 +383,33 @@ def _apply_incoming_hit(row: dict, hit: dict, measure_keys: list[str]) -> bool:
             if key_name in {"m1", "m2"}:
                 row[f"{key_name}_confident"] = True
             touched = True
+        else:
+            row[f"{key_name}_source"] = "ocr"
     remark = hit.get("remark") or ""
+    row["sheet_result"] = remark
     if remark:
-        row["sheet_result"] = remark
+        touched = True
+    # Keys (parameter / spec / zone / tol / instrument) — update from sheet when present.
+    param = str(hit.get("parameter") or "").strip()
+    if param:
+        balloon = str(row.get("balloon_no") or "").strip()
+        label = _param_label(param)
+        row["characteristic"] = f"{balloon}  {label}".strip() if balloon and not label.startswith(balloon) else param
+        touched = True
+    if str(hit.get("specification") or "").strip():
+        row["nominal"] = str(hit["specification"]).strip()
+        touched = True
+    if str(hit.get("zone") or "").strip():
+        row["unit"] = str(hit["zone"]).strip()
+        touched = True
+    if str(hit.get("tolerance") or "").strip():
+        row["tol_text"] = str(hit["tolerance"]).strip()
+        touched = True
+    if str(hit.get("instrument") or "").strip():
+        row["instrument"] = str(hit["instrument"]).strip()
+        touched = True
+    if str(hit.get("instrument_id") or "").strip():
+        row["instrument_id"] = str(hit["instrument_id"]).strip()
         touched = True
     return touched
 
@@ -409,21 +444,24 @@ def _incoming_prompt(spec: dict, kind: str, family: str, measure_keys: list[str]
         "This upload replaces the previous report of the same format — read the HEADER from THIS sheet. "
         "Header fields may be printed (computerized) or handwritten; copy whatever appears on this page. "
         "Do not keep values from memory of another sheet. "
-        "The printed KEY columns stay as printed: Sr, Parameter, Specification, Zone/Class, Tol, Instrument, Inst ID. "
-        "Do NOT invent keys. Only fill VALUE cells (Actual Dimension / observations / remarks). "
-        "VALUE cells may be handwritten in pen OR computerized typed text (often blue) — read both the same way. "
-        "Match each observation to the catalog by code (Sr) first; if Sr is unclear, match Parameter + Specification. "
-        "Return ONLY JSON with keys: part_number, part_name, rev_no, issue_no, po_no, grn_no, supplier_name, "
-        "customer_name, location, report_date, serial_number, sample_size, lot_size, qty_offered, "
-        "inspection_report_no, previous_fai, project_no, work_order, heat_no, raw_material, finishing, "
-        "test_reports, stage, visual_inspection, result, prepared_by, approved_by, rows. "
-        "report_date is the DATE in the report header (often top-right), exactly as written — DD/MM/YYYY; "
+        "Template layout is fixed, but THIS upload fully replaces the previous fill. "
+        "Read every header and table field that appears on THIS sheet — computerized typed text OR pen. "
+        "KEY columns (Parameter, Specification, Zone/Class, Tol, Instrument, Inst ID) and VALUE columns "
+        "(Actual Dimension / observations / remarks) must both be copied when present on the sheet. "
+        "Match each row to the catalog by code (Sr) first; if Sr is unclear, match Parameter + Specification. "
+        "Return ONLY JSON with keys: part_number, part_name, part_drawing_no, description, rev_no, issue_no, "
+        "po_no, grn_no, route_card_no, supplier_name, customer_name, location, report_date, date, "
+        "serial_number, part_serial_no, sample_size, lot_size, qty_offered, inspection_report_no, "
+        "previous_fai, previous_fai_no_and_date, project_no, work_order, work_order_receipt_no, heat_no, "
+        "raw_material, finishing, test_reports, stage, visual_inspection, sheet_no, result, prepared_by, "
+        "approved_by, rows. "
+        "report_date/date is the DATE in the report header (often top-right), exactly as written — DD/MM/YYYY; "
         "include time after the date only if pen shows time (e.g. 23/11/2026 14:30). "
         "inspection_report_no is the Inspection Report No. (e.g. IE-R-02), not the form code HQA-TMP12. "
         "rows is a list. Each row has code (the printed Sl / SR), "
-        "parameter, specification (for key matching), "
+        "parameter, specification, zone, tolerance, instrument, instrument_id, "
         f"observations (exactly {len(measure_keys)} strings, left to right across {_observation_hint(family, kind)}, empty string if blank), "
-        "and remark. Copy digits exactly, including decimals, OK, and a hyphen — whether pen or typed. "
+        "and remark. Empty string when the cell is blank. Copy digits exactly, including decimals, OK, and a hyphen. "
         f"Format: {spec['name']}. Expected measurable KEY rows on this page:\n{json.dumps(catalog, ensure_ascii=False)}"
     )
 
@@ -702,10 +740,20 @@ def read_incoming(payload: bytes, filename: str, kind: str) -> dict:
         parsed_meta = _parse_json(_message_text(message))
         by_code, ordered = _hits_from_parsed(parsed_meta, measure_keys)
 
+    # Fresh fill: clear prior Actual values on every template row, then apply THIS sheet.
+    for row in base:
+        if not _incoming_measurable(row):
+            continue
+        for key_name in measure_keys:
+            row[key_name] = ""
+        row["sheet_result"] = ""
+        row["ocr_note"] = ""
     filled = _merge_incoming(base, by_code, ordered, measure_keys)
     parsed = parsed_meta
-    part_number = _clean_cell(parsed.get("part_number")) or spec["part_number"]
-    part_name = _clean_cell(parsed.get("part_name")) or spec["part_name"]
+    part_number = (
+        _clean_cell(parsed.get("part_number") or parsed.get("part_drawing_no")) or spec["part_number"]
+    )
+    part_name = _clean_cell(parsed.get("part_name") or parsed.get("description")) or spec["part_name"]
     irn = _clean_cell(parsed.get("inspection_report_no") or parsed.get("doc_number"))
     if irn.upper().startswith("HQA-TMP"):
         irn = ""
@@ -719,8 +767,10 @@ def read_incoming(payload: bytes, filename: str, kind: str) -> dict:
         "customer": _clean_cell(parsed.get("customer_name")),
         "supplier_name": _clean_cell(parsed.get("supplier_name")),
         "company_name": _clean_cell(parsed.get("location")),
-        "report_date": resolve_report_date(_clean_cell(parsed.get("report_date")), fill_missing=True),
-        "serial_number": _clean_cell(parsed.get("serial_number")),
+        "report_date": resolve_report_date(
+            _clean_cell(parsed.get("report_date") or parsed.get("date")), fill_missing=True
+        ),
+        "serial_number": _clean_cell(parsed.get("serial_number") or parsed.get("part_serial_no")),
         "po_number": _clean_cell(parsed.get("po_no")),
         "grn_number": _clean_cell(parsed.get("grn_no") or parsed.get("route_card_no")),
         "sample_size": _clean_cell(parsed.get("sample_size")),
@@ -728,12 +778,14 @@ def read_incoming(payload: bytes, filename: str, kind: str) -> dict:
         "doc_number": irn,
         "material": _clean_cell(parsed.get("raw_material") or parsed.get("material")),
         "finish_treatment": _clean_cell(parsed.get("finishing") or parsed.get("finish_treatment")),
-        "work_order": _clean_cell(parsed.get("work_order")),
+        "work_order": _clean_cell(parsed.get("work_order") or parsed.get("work_order_receipt_no")),
         "heat_no": _clean_cell(parsed.get("heat_no")),
         "project_no": _clean_cell(parsed.get("project_no")),
         "stage": _clean_cell(parsed.get("stage")),
         "test_reports": _clean_cell(parsed.get("test_reports")),
-        "previous_fai": _clean_cell(parsed.get("previous_fai")),
+        "previous_fai": _clean_cell(
+            parsed.get("previous_fai") or parsed.get("previous_fai_no_and_date")
+        ),
         "visual_inspection": _clean_cell(parsed.get("visual_inspection")),
         "inspection_result": _clean_cell(parsed.get("result")),
         "prepared_by": _clean_cell(parsed.get("prepared_by")),
@@ -741,7 +793,6 @@ def read_incoming(payload: bytes, filename: str, kind: str) -> dict:
         "report_format": kind,
     }
     return {"rows": base, "meta": meta, "filled": filled, "pages": len(images)}
-
 
 def read_document(payload: bytes, filename: str, job_rows: list[dict], purpose: str) -> dict:
     images = load_images(payload, filename)

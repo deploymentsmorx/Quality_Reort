@@ -277,14 +277,27 @@ def _fill_tata(pack: dict, job: dict, rows: list[dict]) -> dict:
             cursor += 1
             if not hit:
                 continue
+            # Keys from this upload when present; template keys remain if sheet left them blank.
+            param = _text(hit, "characteristic")
+            if param:
+                label = param.split("  ", 1)[-1] if "  " in param else param
+                item["p"] = label or item.get("p", "")
+            if _text(hit, "nominal"):
+                item["s"] = _text(hit, "nominal")
+            if _text(hit, "unit"):
+                item["z"] = _text(hit, "unit")
+            if _text(hit, "tol_text"):
+                item["t"] = _text(hit, "tol_text")
+            if _text(hit, "instrument"):
+                item["i"] = _text(hit, "instrument")
+            if _text(hit, "instrument_id"):
+                item["id"] = _text(hit, "instrument_id")
             # Word has 6 sample columns under Part SR / Actual Dimensions.
             vals = [_text(hit, key) for key in ("m1", "m2", "m3", "m4", "m5", "m6")]
             while len(vals) < 6:
                 vals.append("")
             item["v"] = vals[:6]
             item["rmk"] = _text(hit, "sheet_result") or _text(hit, "ocr_note")
-            if hit.get("instrument_id"):
-                item["id"] = hit["instrument_id"]
     sheets = _prune_tata_sheets(sheets)
     return {"header": header, "sheets": sheets}
 

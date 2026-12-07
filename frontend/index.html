@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@450;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css?v=17" />
+  <link rel="stylesheet" href="/static/styles.css?v=18" />
 </head>
 <body>
   <div id="loginScreen">
@@ -65,7 +65,7 @@
     <main>
       <p class="empty" id="emptyState">
         <strong>Step 1</strong> — Choose the report format in the sidebar (Metso, TLD Maini, TATA, etc.).<br />
-        <strong>Step 2</strong> — Tap <em>Upload filled sheet</em>. OCR copies pen and typed values into that layout; printed rows stay as on your template.
+        <strong>Step 2</strong> — Tap <em>Upload filled sheet</em>. Each upload replaces the previous fill (header + keys + values, pen or typed). Older uploads stay listed on the right as versions.
       </p>
 
       <div id="work" hidden>
@@ -177,6 +177,14 @@
         </details>
       </div>
     </main>
+
+    <aside id="versionAside" class="version-aside" hidden>
+      <div class="aside-bar">
+        <strong>Upload versions</strong>
+      </div>
+      <p class="hint version-hint">Template stays fixed. Each new upload replaces the filled report; prior scans stay here as logs.</p>
+      <ul id="uploadVersionList"></ul>
+    </aside>
   </div>
 
   <datalist id="instrumentNames"></datalist>
@@ -199,7 +207,7 @@
   <dialog id="uploadDialog">
     <form id="uploadForm">
       <h2 id="uploadTitle">Upload inspection report</h2>
-      <p class="hint" id="uploadHint">Upload the pen-filled report for the format you selected. Printed rows stay fixed; only handwritten or typed values are filled.</p>
+      <p class="hint" id="uploadHint">Upload the filled report for the format you selected. Header, keys, and Actual values (pen or computerized) replace the previous fill. Older uploads remain as versions on the right.</p>
       <label class="drop" id="dropZone">
         <input id="uploadFile" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.tif,.tiff,application/pdf,image/*" />
         <span id="dropLabel">Drop a PDF or photo here, or click to choose</span>
@@ -328,6 +336,6 @@
 
   <div id="toast" role="status"></div>
   </div>
-  <script src="/static/app.js?v=65"></script>
+  <script src="/static/app.js?v=66"></script>
 </body>
 </html>

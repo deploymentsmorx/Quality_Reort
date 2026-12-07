@@ -31,6 +31,7 @@ const state = {
   formatSpec: null,
   pendingUpload: null,
   previewUrl: null,
+  uploads: [],
 };
 
 class ApiError extends Error {
@@ -561,6 +562,11 @@ async function refreshFormatPreview() {
 function showWork(hasJob) {
   $("emptyState").hidden = hasJob;
   $("work").hidden = !hasJob;
+  if ($("versionAside")) $("versionAside").hidden = !hasJob;
+  if (!hasJob) {
+    state.uploads = [];
+    renderUploadVersions();
+  }
 }
 
 function newReportJobNumber() {
@@ -615,10 +621,12 @@ async function openJob(id) {
   state.job = payload.job;
   state.rows = payload.rows;
   state.instruments = payload.instruments;
+  state.uploads = payload.uploads || [];
   state.dirty = false;
   fillLists();
   fillJobForm();
   showWork(true);
+  renderUploadVersions();
   await refreshFormatSpec();
   applyFormatChrome();
   refreshFilters();
@@ -907,7 +915,7 @@ function openUpload(purpose, target) {
   state.uploadTarget = target;
   $("uploadTitle").textContent = purpose === "incoming" ? "Upload filled incoming sheet" : purpose === "filled" ? "Upload filled report" : "Upload inspection report";
   $("uploadHint").textContent = purpose === "incoming"
-    ? "Upload a photo or PDF of the same report format you chose. Printed text stays as in the template; only pen or typed entries are read into the grid."
+    ? "Upload a photo or PDF of the same report format. This fill replaces the previous one — header, keys, and Actual values (pen or computerized). Older uploads stay as versions on the right."
     : purpose === "plan"
     ? "Read the printed Sl no, Dim, Tol, and Instrument. Leave Actual (T/W) and Actual (F/W) blank."
     : "Photograph the filled table. Printed Sl numbers usually read. Neat block digits often read. Cursive pen stays blank for you to type.";
@@ -954,6 +962,7 @@ async function runIncomingUpload(file, formatId, forceFormat) {
   state.pendingUpload = null;
   state.job = payload.job;
   state.rows = payload.rows;
+  state.uploads = payload.uploads || [];
   state.dirty = false;
   await refreshFormatSpec();
   if (payload.instruments) state.instruments = payload.instruments;
@@ -963,11 +972,49 @@ async function runIncomingUpload(file, formatId, forceFormat) {
   showWork(true);
   applyFormatChrome();
   refreshFilters();
+  renderUploadVersions();
   renderSummary(payload.summary);
   await loadJobs();
   const summary = payload.summary;
   const when = payload.job?.report_date ? ` Date: ${payload.job.report_date}.` : "";
-  toast(`Filled ${summary.filled_cells || 0} cells.${when} ${(summary.left_blank || []).length} left blank.`);
+  const ver = summary.version ? ` Version ${summary.version}.` : "";
+  toast(`Filled ${summary.filled_cells || 0} cells.${ver}${when} Previous fill replaced.`);
+}
+
+function renderUploadVersions() {
+  const aside = $("versionAside");
+  const list = $("uploadVersionList");
+  const shell = document.querySelector(".shell");
+  if (!aside || !list) return;
+  const uploads = state.uploads || [];
+  aside.hidden = !state.job;
+  shell?.classList.toggle("show-versions", Boolean(state.job));
+  list.replaceChildren();
+  if (!uploads.length) {
+    const empty = document.createElement("li");
+    empty.className = "version-empty";
+    empty.textContent = "No uploads yet — upload a filled sheet to create Version 1.";
+    list.append(empty);
+    return;
+  }
+  uploads.forEach((item) => {
+    const li = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = item.current ? "version-item current" : "version-item";
+    const title = document.createElement("strong");
+    title.textContent = `Version ${item.version}${item.current ? " · current" : ""}`;
+    const meta = document.createElement("small");
+    const when = item.created_at ? new Date(item.created_at).toLocaleString() : "";
+    const filled = item.filled_cells != null ? `${item.filled_cells} cells` : "";
+    meta.textContent = [item.filename, filled, when].filter(Boolean).join(" · ");
+    button.append(title, meta);
+    button.addEventListener("click", () => {
+      window.open(`/api/uploads/${item.id}/file`, "_blank", "noopener");
+    });
+    li.append(button);
+    list.append(li);
+  });
 }
 
 function openFormatMismatch(detail, file) {
@@ -1292,6 +1339,7 @@ function wire() {
     await api(`/api/jobs/${state.job.id}`, { method: "DELETE" });
     state.job = null;
     state.rows = [];
+    state.uploads = [];
     state.formatSpec = null;
     state.dirty = false;
     clearFormatPreview();
@@ -1431,7 +1479,7 @@ async function chooseFormat(id) {
   state.rows = saved.rows;
   state.dirty = false;
   await loadJobs(state.job.id);
-  toast(`${spec.name} ready. Upload the pen-filled sheet to fill pen cells.`);
+  toast(`${spec.name} ready. Upload a filled sheet — values replace the previous fill; logs stay on the right.`);
 }
 
 function showApp(user) {
