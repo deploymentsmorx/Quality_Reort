@@ -254,6 +254,45 @@ def _fill_tata(pack: dict, job: dict, rows: list[dict]) -> dict:
     return {"header": header, "sheets": sheets}
 
 
+def _fill_pooja(pack: dict, job: dict, rows: list[dict]) -> dict:
+    import copy
+
+    header = copy.deepcopy(pack["header"])
+    header["supplier"] = job.get("supplier_name") or job.get("company_name") or header.get("supplier") or "POOJA ENGINEERING WORKS"
+    header["drg"] = job.get("part_number") or header.get("drg") or ""
+    header["desc"] = job.get("part_name") or header.get("desc") or ""
+    header["qty"] = job.get("sample_size") or job.get("mass") or header.get("qty") or ""
+    header["sample"] = job.get("sample_size") or header.get("sample") or ""
+    header["lot"] = job.get("lot_size") or header.get("lot") or ""
+    header["irn"] = job.get("doc_number") or header.get("irn") or ""
+    header["date"] = job.get("report_date") or header.get("date") or ""
+    header["issue"] = job.get("revision") or header.get("issue") or ""
+    header["alt"] = job.get("drawing_number") or header.get("alt") or ""
+    header["stage"] = job.get("work_order") or header.get("stage") or ""
+
+    sheets = copy.deepcopy(pack["sheets"])
+    for sheet in sheets:
+        for item in sheet.get("rows") or []:
+            for key in ("v1", "v2", "v3", "v4", "v5"):
+                item[key] = ""
+    row_map = {int(row.get("sort_index") or 0): row for row in rows}
+    cursor = 0
+    for sheet in sheets:
+        for item in sheet.get("rows") or []:
+            hit = row_map.get(cursor)
+            cursor += 1
+            if not hit:
+                continue
+            item["v1"] = _text(hit, "m1")
+            item["v2"] = _text(hit, "m2")
+            item["v3"] = _text(hit, "m3")
+            item["v4"] = _text(hit, "m4")
+            item["v5"] = _text(hit, "m5")
+            if hit.get("instrument_id"):
+                item["id"] = hit["instrument_id"]
+    return {"header": header, "sheets": sheets}
+
+
 def _prune_tata_sheets(sheets: list[dict]) -> list[dict]:
     """Keep every printed row; only pen values change."""
     return sheets
@@ -274,12 +313,14 @@ def _payload(kind: str, job: dict, rows: list[dict]) -> dict:
         return {"kind": "tmx", **_fill_tmx(pack["tmx150"], job, ordered)}
     if spec.get("html_kind") == "tata":
         return {"kind": "tata", **_fill_tata(pack["tata_mechanical"], job, ordered)}
+    if spec.get("html_kind") == "pooja":
+        return {"kind": "pooja", **_fill_pooja(pack["pooja_mechanical"], job, ordered)}
     raise ValueError(f"Format {kind} is not backed by an HTML template.")
 
 
 def _inject_pdf_styles(html: str, kind: str) -> str:
     """Do not override template colours/fonts — only hide the edit bar for PDF."""
-    landscape = kind == "tata_mechanical"
+    landscape = kind in {"tata_mechanical", "pooja_mechanical"}
     page = "A4 landscape" if landscape else "A4"
     sheet = ".sheet { max-width: none !important; width: 100% !important; margin: 0 auto !important; }" if landscape else ""
     patch = f"""
@@ -299,7 +340,7 @@ def _pdf_page_rect(kind: str):
     """Metso and TMX stay portrait. TATA and IE Master are landscape."""
     import pymupdf as fitz
 
-    if kind in {"ie_master", "tata_mechanical"}:
+    if kind in {"ie_master", "tata_mechanical", "pooja_mechanical"}:
         full = fitz.paper_rect("a4-l")
     else:
         full = fitz.paper_rect("a4")
@@ -427,6 +468,12 @@ if (__PAYLOAD__.kind === 'metso') {{
   SHEETS = __PAYLOAD__.sheets;
   if (typeof document !== 'undefined' && typeof build !== 'undefined') {{
     document.getElementById('root').innerHTML = build({{}});
+  }}
+}} else if (__PAYLOAD__.kind === 'pooja') {{
+  H = __PAYLOAD__.header;
+  SHEETS = __PAYLOAD__.sheets;
+  if (typeof document !== 'undefined' && typeof build !== 'undefined') {{
+    document.getElementById('root').innerHTML = build();
   }}
 }}
 """

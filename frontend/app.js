@@ -251,6 +251,7 @@ function renderGrid() {
     tr.className = `result-${row.result}`;
     const family = state.formatSpec?.family || (isIncoming() ? "incoming" : "");
     const tata = state.job?.report_format === "tata_mechanical";
+    const pooja = state.job?.report_format === "pooja_mechanical";
     const cells = [
       field(row, "balloon_no", "balloon"),
       field(row, "characteristic", "char"),
@@ -260,7 +261,7 @@ function renderGrid() {
       cells.push(field(row, "unit", "zone"));
     }
     cells.push(field(row, "tol", "tol"), field(row, "instrument", "instrument", "instrumentNames"));
-    if (tata) {
+    if (tata || pooja) {
       cells.push(field(row, "instrument_id", "instrument"));
     }
     observationFields().forEach((name) => cells.push(field(row, name, "measure")));
@@ -361,7 +362,7 @@ function isNamedFormat() {
   return Boolean(state.job?.report_format);
 }
 
-const HTML_FORMAT_IDS = new Set(["inc520", "inc935738", "inc710639", "tmx150", "tata_mechanical", "ie_master"]);
+const HTML_FORMAT_IDS = new Set(["inc520", "inc935738", "inc710639", "tmx150", "tata_mechanical", "pooja_mechanical", "ie_master"]);
 
 function usesHtmlTemplate() {
   const id = state.job?.report_format;
@@ -397,9 +398,12 @@ function applyFormatChrome() {
   $("reportFormat").value = state.job?.report_format || "";
   const fixed = document.querySelector(".ctq-fixed");
   const tata = state.job?.report_format === "tata_mechanical";
+  const pooja = state.job?.report_format === "pooja_mechanical";
   if (fixed) {
     if (tata) {
       fixed.textContent = state.formatSpec?.company || "TATA ADVANCED SYSTEMS";
+    } else if (pooja) {
+      fixed.textContent = state.formatSpec?.company || "POOJA ENGINEERING WORKS";
     } else {
       const reportTitle = state.formatSpec?.title;
       fixed.textContent =
@@ -416,7 +420,7 @@ function applyFormatChrome() {
   let heads;
   if (family === "tmx") {
     heads = ["Sl no", "Parameter Description", "Dim", "Tol", "Instrument Used", ...labels, ""];
-  } else if (tata) {
+  } else if (tata || pooja) {
     heads = ["Sr", "Parameters", "Specification", "Zone", "Tol.", "Instrument", "Inst. ID", ...obsHeads, ""];
   } else if (family === "mechanical") {
     heads = ["Sr", "Parameters", "Specification", "Zone", "Tol.", "Instrument", ...labels, ""];

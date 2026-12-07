@@ -75,7 +75,7 @@ def _render(job, rows: list[dict], excel: bool) -> bytes:
     ]
     family = spec.get("family") or "incoming"
     if family == "mechanical":
-        inst_col = ["Inst. ID No"] if spec.get("format") == "tata" else []
+        inst_col = ["Inst. ID No"] if spec.get("format") in {"tata", "pooja"} else []
         table_head = ["Sr", "Parameters", "Specification", "Zone", "Tol.", "Instrument/ Jig/Fixture", *inst_col, *labels, "Remarks"]
     elif family == "tmx":
         table_head = ["Sl no", "Parameter Description", "Dim", "Tol", "Instrument Used", *labels, "Result", "Remarks"]
@@ -97,7 +97,7 @@ def _render(job, rows: list[dict], excel: bool) -> bytes:
                 _text(row, "tol_text"),
                 _text(row, "instrument"),
             ]
-            if spec.get("format") == "tata":
+            if spec.get("format") in {"tata", "pooja"}:
                 line.append(_text(row, "instrument_id"))
             line.extend([_text(row, key) for key in keys])
             line.append(_text(row, "sheet_result"))
@@ -127,7 +127,7 @@ def _render(job, rows: list[dict], excel: bool) -> bytes:
         [f"Result: {meta.get('inspection_result') or ''}     ACCEPTED  /  REJECTED  /  ACCEPTED ON DEVIATION"],
         [f"Prepared By: {meta.get('prepared_by') or ''}", "", "", "", "", f"Approved By: {meta.get('approved_by') or ''}"],
     ]
-    portrait = family in {"incoming", "tmx"} and kind != "ie_master"
+    portrait = family in {"incoming", "tmx"} and kind not in {"ie_master", "tata_mechanical", "pooja_mechanical"}
     if excel:
         return _xlsx(report_title, company_line, form_line, header, table_head, body, footer, portrait=portrait)
     return _pdf(
@@ -144,7 +144,7 @@ def _render(job, rows: list[dict], excel: bool) -> bytes:
 
 
 def _page_size(kind: str, family: str):
-    if kind == "ie_master":
+    if kind in {"ie_master", "tata_mechanical", "pooja_mechanical"}:
         return landscape(A4)
     if family in {"incoming", "tmx"}:
         return A4

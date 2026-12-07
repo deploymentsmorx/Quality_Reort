@@ -78,6 +78,30 @@ if (payload.kind === "metso") {
  <tr class="ft"><td colspan="3">Inspected By: (Signature &amp; Date):</td><td colspan="3">Witnessed/Approved By: (Signature &amp; Date):</td><td colspan="3">Customer (if Applicable): (Signature &amp; Date):</td></tr></table><div style="font-size:10px;margin-top:4px;display:flex;justify-content:space-between"><span>HQA-TMP12-v3.0</span><span>Internal use only</span><span>${k + 1} of 2</span></div></div>`
     );
   }).join("");
+} else if (payload.kind === "pooja") {
+  const H = payload.header;
+  const SHEETS = payload.sheets;
+  const E = (t, c = "") => `<td class="${c}" contenteditable>${t ?? ""}</td>`;
+  const cols = 12;
+  inner = SHEETS.map((s) => {
+    let h = `<div class="sheet"><table><tr><td class="ttl" colspan="${cols}">POOJA ENGINEERING WORKS (${H.code || "10290"}) — INSPECTION REPORT</td></tr>`;
+    h += `<tr><td>Supplier</td><td colspan="3" contenteditable>${H.supplier || ""}</td><td>Inspection Report No.</td><td colspan="2" class="fill" contenteditable>${H.irn || ""}</td><td>Date</td><td colspan="4" class="fill" contenteditable>${H.date || ""}</td></tr>
+ <tr><td>Part/Drg. No</td><td colspan="3" contenteditable>${H.drg || ""}</td><td>Alt / Assy No.</td><td colspan="2" contenteditable>${H.alt || ""}</td><td>Issue No.</td><td colspan="4" contenteditable>${H.issue || ""}</td></tr>
+ <tr><td>Description</td><td colspan="3" contenteditable>${H.desc || ""}</td><td>Qty Inspected</td><td contenteditable>${H.qty || ""}</td><td>Sample size</td><td contenteditable>${H.sample || ""}</td><td>Lot size</td><td colspan="3" contenteditable>${H.lot || ""}</td></tr>
+ <tr><td>Stage</td><td colspan="11" contenteditable>${H.stage || ""}</td></tr>`;
+    h += `<tr class="hd c"><td rowspan="2">SR</td><td rowspan="2">Parameters</td><td rowspan="2">Specification</td><td rowspan="2">Zone</td><td rowspan="2">Tol.</td><td rowspan="2">Instrument / Gauge</td><td rowspan="2">Inst. ID No</td><td colspan="5">Part SL. No. &amp; Actual Dimensions</td></tr>
+ <tr class="hd c"><td>${H.part1 || "1"}</td><td>${H.part2 || "2"}</td><td>${H.part3 || "3"}</td><td>${H.part4 || "4"}</td><td>${H.part5 || "5"}</td></tr>`;
+    s.rows.forEach((r) => {
+      h += `<tr>${E(r.sl, "c")}${E(r.p, "c")}${E(r.s, "c")}${E(r.z, "c")}${E(r.t, "c")}${E(r.i, "c")}${E(r.id, "c")}${E(r.v1, "fill")}${E(r.v2, "fill")}${E(r.v3, "fill")}${E(r.v4, "fill")}${E(r.v5, "fill")}</tr>`;
+    });
+    return (
+      h +
+      `<tr><td colspan="4" contenteditable>Inspected Quantity: ${H.qty || ""} Nos</td><td colspan="4" contenteditable>Accepted:</td><td colspan="4" contenteditable>Rejected:</td></tr>
+ <tr><td colspan="${cols}" contenteditable>Remarks:</td></tr>
+ <tr class="ft"><td colspan="4">Inspected By: (Signature &amp; Date):</td><td colspan="4">Approved By: (Signature &amp; Date):</td><td colspan="4">Customer (if Applicable):</td></tr></table>
+ <div style="font-size:10px;margin-top:4px;display:flex;justify-content:space-between"><span>${H.drg || ""}${H.alt ? ` (${H.alt})` : ""}</span><span>${H.desc || ""}</span><span>${H.irn || ""}</span></div></div>`
+    );
+  }).join("");
 }
 
 const out = html

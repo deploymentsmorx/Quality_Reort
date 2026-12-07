@@ -130,6 +130,24 @@ def _tata_rows(sheets: list[dict]) -> list[dict]:
     return rows
 
 
+def _pooja_rows(sheets: list[dict]) -> list[dict]:
+    rows: list[dict] = []
+    for sheet_no, sheet in enumerate(sheets, start=1):
+        label = "Sheet 1" if sheet_no == 1 else f"Sheet {sheet_no}"
+        for item in sheet.get("rows") or []:
+            row = _row(
+                label,
+                f"{item.get('sl', '')}  {item.get('p', '')}".strip(),
+                str(item.get("s") or ""),
+                str(item.get("t") or "").replace("---", ""),
+                str(item.get("i") or ""),
+                zone=str(item.get("z") or ""),
+            )
+            row["inst_id"] = str(item.get("id") or "")
+            rows.append(row)
+    return rows
+
+
 def html_format_specs() -> dict[str, dict]:
     pack = _pack()
     if not pack:
@@ -219,6 +237,25 @@ def html_format_specs() -> dict[str, dict]:
         "html_kind": "tata",
         "rows": _tata_rows(pack["tata_mechanical"]["sheets"]),
     }
+
+    if "pooja_mechanical" in pack:
+        header = pack["pooja_mechanical"]["header"]
+        specs["pooja_mechanical"] = {
+            "name": "POOJA ENGINEERING WORKS",
+            "family": "mechanical",
+            "format": "pooja",
+            "title": "INSPECTION REPORT",
+            "company": "POOJA ENGINEERING WORKS",
+            "part_number": header.get("drg") or "200100014886",
+            "part_name": header.get("desc") or "LEVER",
+            "customer": "",
+            "form_no": "PEW/MIR",
+            "form_rev": "",
+            "obs_groups": [("1", 1), ("2", 1), ("3", 1), ("4", 1), ("5", 1)],
+            "html_template": "Pooja_Engineering_Works_Inspection_R1.html",
+            "html_kind": "pooja",
+            "rows": _pooja_rows(pack["pooja_mechanical"]["sheets"]),
+        }
 
     return specs
 

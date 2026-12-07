@@ -282,6 +282,8 @@ def _incoming_page_cap(kind: str, family: str) -> int:
         return 12
     if kind == "tata_mechanical":
         return 2
+    if kind == "pooja_mechanical":
+        return 2
     if kind == "inc935738":
         return 8
     if kind == "inc710639":
@@ -474,14 +476,14 @@ def read_document(payload: bytes, filename: str, job_rows: list[dict], purpose: 
     for page_number, image in enumerate(images, start=1):
         try:
             checked = claude_read(image, job_rows, purpose)
-        except Exception as exc:
+            except Exception as exc:
             warnings.append(f"Page {page_number}: Read failed ({exc}).")
             continue
-        if checked.get("warning"):
-            warnings.append(checked["warning"])
-        for field, value in (checked.get("meta") or {}).items():
-            if value and not meta.get(field):
-                meta[field] = value
+            if checked.get("warning"):
+                warnings.append(checked["warning"])
+            for field, value in (checked.get("meta") or {}).items():
+                if value and not meta.get(field):
+                    meta[field] = value
         for raw in checked.get("rows") or []:
             if not isinstance(raw, dict):
                 continue
