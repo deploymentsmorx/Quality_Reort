@@ -244,7 +244,19 @@ def _incoming_measurable(row: dict) -> bool:
     return not text.startswith("SEC ")
 
 
+def _param_label(text: str) -> str:
+    raw = str(text or "").strip()
+    if not raw:
+        return ""
+    # Template rows often store "1  Pitch" — strip leading Sl for key match.
+    parts = raw.split(None, 1)
+    if parts and parts[0].rstrip(".").isdigit() and len(parts) > 1:
+        return parts[1].strip().upper()
+    return raw.upper()
+
+
 def _row_match_codes(row: dict) -> list[str]:
+    """Match uploaded values to template keys: Sr first, then Parameter+Spec(+Zone)."""
     codes: list[str] = []
     balloon = str(row.get("balloon_no") or "").strip().upper()
     if balloon and balloon != "SEC":
@@ -258,6 +270,13 @@ def _row_match_codes(row: dict) -> list[str]:
             codes.append(head)
             if head.isdigit():
                 codes.append(str(int(head)))
+    param = _param_label(text)
+    spec = str(row.get("nominal") or "").strip().upper()
+    zone = str(row.get("unit") or "").strip().upper()
+    if param and spec:
+        codes.append(f"{param}|{spec}")
+        if zone:
+            codes.append(f"{param}|{spec}|{zone}")
     seen: set[str] = set()
     merged: list[str] = []
     for code in codes:
@@ -326,9 +345,17 @@ def _hits_from_parsed(parsed: dict, measure_keys: list[str]) -> tuple[dict, list
         ordered.append(hit)
         if code:
             by_code[code] = hit
-        parameter = _clean_cell(item.get("parameter") or item.get("characteristic")).upper()
+        parameter = _param_label(item.get("parameter") or item.get("characteristic") or "")
+        spec = _clean_cell(item.get("specification") or item.get("nominal")).upper()
+        zone = _clean_cell(item.get("zone") or item.get("class") or "").upper()
+        if parameter and spec:
+            by_code[f"{parameter}|{spec}"] = hit
+            if zone:
+                by_code[f"{parameter}|{spec}|{zone}"] = hit
         if parameter:
-            by_code[parameter] = hit
+            # Only use bare parameter when unique later rows won't overwrite wrongly;
+            # still useful when Sr is unreadable and there is one Pitch/Thick line.
+            by_code.setdefault(parameter, hit)
             head = parameter.split()[0]
             if head.isdigit():
                 by_code[str(int(head))] = hit
@@ -382,8 +409,10 @@ def _incoming_prompt(spec: dict, kind: str, family: str, measure_keys: list[str]
         "This upload replaces the previous report of the same format — read the HEADER from THIS sheet. "
         "Header fields may be printed (computerized) or handwritten; copy whatever appears on this page. "
         "Do not keep values from memory of another sheet. "
-        "For the dimension table: keep printed Parameter/Specification/Tol/Instrument as printed; "
-        "copy only pen/typed Actual Dimension and Remarks cells. "
+        "The printed KEY columns stay as printed: Sr, Parameter, Specification, Zone/Class, Tol, Instrument, Inst ID. "
+        "Do NOT invent keys. Only fill VALUE cells (Actual Dimension / observations / remarks). "
+        "VALUE cells may be handwritten in pen OR computerized typed text (often blue) — read both the same way. "
+        "Match each observation to the catalog by code (Sr) first; if Sr is unclear, match Parameter + Specification. "
         "Return ONLY JSON with keys: part_number, part_name, rev_no, issue_no, po_no, grn_no, supplier_name, "
         "customer_name, location, report_date, serial_number, sample_size, lot_size, qty_offered, "
         "inspection_report_no, previous_fai, project_no, work_order, heat_no, raw_material, finishing, "
@@ -391,10 +420,11 @@ def _incoming_prompt(spec: dict, kind: str, family: str, measure_keys: list[str]
         "report_date is the DATE in the report header (often top-right), exactly as written — DD/MM/YYYY; "
         "include time after the date only if pen shows time (e.g. 23/11/2026 14:30). "
         "inspection_report_no is the Inspection Report No. (e.g. IE-R-02), not the form code HQA-TMP12. "
-        "rows is a list. Each row has code (the printed Sl / SR: A, B, 1, 2, RM…), "
+        "rows is a list. Each row has code (the printed Sl / SR), "
+        "parameter, specification (for key matching), "
         f"observations (exactly {len(measure_keys)} strings, left to right across {_observation_hint(family, kind)}, empty string if blank), "
-        "and remark. Copy pen digits exactly, including decimals, OK, and a hyphen. "
-        f"Format: {spec['name']}. Expected measurable rows on this page:\n{json.dumps(catalog, ensure_ascii=False)}"
+        "and remark. Copy digits exactly, including decimals, OK, and a hyphen — whether pen or typed. "
+        f"Format: {spec['name']}. Expected measurable KEY rows on this page:\n{json.dumps(catalog, ensure_ascii=False)}"
     )
 
 
