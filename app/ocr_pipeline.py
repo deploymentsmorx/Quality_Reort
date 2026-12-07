@@ -284,6 +284,14 @@ def _incoming_page_cap(kind: str, family: str) -> int:
         return 2
     if kind == "pooja_mechanical":
         return 2
+    if kind == "ie_mechanical":
+        return 3
+    if kind == "annexure_ir":
+        return 1
+    if kind == "ie_ctq":
+        return 3
+    if kind == "tld_mini_gse2":
+        return 4
     if kind == "inc935738":
         return 8
     if kind == "inc710639":
@@ -384,6 +392,221 @@ def _incoming_prompt(spec: dict, kind: str, family: str, measure_keys: list[str]
     )
 
 
+# Distinctive printed phrases per format (scored against OCR / PDF text).
+_FORMAT_FINGERPRINTS: dict[str, tuple[str, ...]] = {
+    "ie_master": (
+        "ie_mastersheet",
+        "master sheet",
+        "mastersheet",
+        "ctq inspection report",
+    ),
+    "ie_mechanical": (
+        "ingenious engineering",
+        "inspection report - mechanical",
+        "locking cyl mtg",
+    ),
+    "ie_ctq": (
+        "ctq inspection report",
+        "ingenious engineering pvt ltd - ctq",
+        "critical to quality",
+    ),
+    "annexure_ir": (
+        "annexure to inspection report",
+        "annexure",
+    ),
+    "inc520": (
+        "metso",
+        "spreader plates",
+        "520-004-110",
+        "incoming inspection",
+    ),
+    "inc935738": (
+        "metso",
+        "935738",
+        "incoming inspection",
+    ),
+    "inc710639": (
+        "metso",
+        "710639",
+        "bowl adapter",
+        "incoming inspection",
+    ),
+    "tata_mechanical": (
+        "hqa-tmp12",
+        "tata advanced systems",
+        "tata advance",
+        "inspection report - mechanical",
+        "location :",
+        "previous fai",
+        "route card no",
+        "109300009275",
+    ),
+    "pooja_mechanical": (
+        "pooja engineering",
+        "lever",
+    ),
+    "tmx150": (
+        "tld maini",
+        "tmx150",
+        "common cab",
+        "tack welding",
+        "full welding",
+    ),
+    "tld_mini_gse2": (
+        "tld mini gse",
+        "mini gse -2",
+        "mini gse-2",
+    ),
+}
+
+
+def extract_document_text(payload: bytes, filename: str, max_pages: int = 2) -> str:
+    """Pull printable text from a PDF when available (empty for pure photo scans)."""
+    suffix = Path(filename or "").suffix.lower()
+    if not (suffix == ".pdf" or payload[:4] == b"%PDF"):
+        return ""
+    import pymupdf
+
+    document = pymupdf.open(stream=payload, filetype="pdf")
+    chunks: list[str] = []
+    try:
+        for index, page in enumerate(document):
+            if index >= max_pages:
+                break
+            chunks.append(page.get_text("text") or "")
+    finally:
+        document.close()
+    return "\n".join(chunks)
+
+
+def _score_format_text(text: str) -> list[tuple[str, int, list[str]]]:
+    hay = re.sub(r"\s+", " ", (text or "").lower())
+    ranked: list[tuple[str, int, list[str]]] = []
+    for format_id, phrases in _FORMAT_FINGERPRINTS.items():
+        hits = [phrase for phrase in phrases if phrase in hay]
+        if hits:
+            ranked.append((format_id, len(hits), hits))
+    ranked.sort(key=lambda item: (-item[1], item[0]))
+    return ranked
+
+
+def _classify_format_with_vision(payload: bytes, filename: str) -> dict | None:
+    """Ask Claude which report template the first page matches."""
+    from app.format_menu import FORMAT_DISPLAY_NAMES, REPORT_FORMAT_IDS
+
+    key, model, _source = anthropic_config()
+    if not key:
+        return None
+    try:
+        images = load_images(payload, filename)[:1]
+    except Exception:
+        return None
+    if not images:
+        return None
+    from anthropic import Anthropic
+
+    catalog = [{"id": item, "name": FORMAT_DISPLAY_NAMES.get(item, item)} for item in REPORT_FORMAT_IDS]
+    prompt = (
+        "You identify which inspection-report template this scanned page belongs to. "
+        "Look at company name, form title, form number, and layout only — ignore handwritten pen values. "
+        f"Choose exactly one id from this list:\n{json.dumps(catalog, ensure_ascii=False)}\n"
+        'Return JSON only: {"format_id":"<id or null>","confidence":0.0-1.0,"reason":"short"}'
+    )
+    client = Anthropic(api_key=key)
+    content = [
+        {"type": "text", "text": prompt},
+        {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": _jpeg_b64(images[0])}},
+    ]
+    try:
+        message = _create(client, model, content)
+        parsed = _parse_json(_message_text(message))
+    except Exception:
+        return None
+    format_id = _clean_cell(parsed.get("format_id"))
+    if format_id not in REPORT_FORMAT_IDS:
+        return None
+    try:
+        confidence = float(parsed.get("confidence") or 0.7)
+    except (TypeError, ValueError):
+        confidence = 0.7
+    return {
+        "detected_id": format_id,
+        "confidence": max(0.0, min(confidence, 1.0)),
+        "reason": _clean_cell(parsed.get("reason")),
+        "method": "vision",
+    }
+
+
+def guess_report_format(payload: bytes, filename: str, selected_id: str = "") -> dict:
+    """
+    Guess which incoming format an upload matches.
+    Prefer PDF text fingerprints; fall back to a one-page vision classify for scans.
+    """
+    from app.format_menu import FORMAT_DISPLAY_NAMES
+
+    text = extract_document_text(payload, filename)
+    ranked = _score_format_text(text)
+    method = "text"
+    detected_id = ranked[0][0] if ranked else ""
+    confidence = 0.0
+    evidence: list[str] = []
+    if ranked:
+        best = ranked[0][1]
+        second = ranked[1][1] if len(ranked) > 1 else 0
+        confidence = min(0.95, 0.35 + 0.2 * best + (0.15 if best > second else 0))
+        evidence = ranked[0][2]
+        # Ambiguous Metso variants: keep top score but lower confidence if close.
+        if len(ranked) > 1 and ranked[0][1] == ranked[1][1]:
+            confidence = min(confidence, 0.55)
+
+    needs_vision = (not detected_id) or confidence < 0.6 or (not text.strip())
+    if needs_vision:
+        vision = _classify_format_with_vision(payload, filename)
+        if vision and (
+            not detected_id
+            or vision["confidence"] >= confidence
+            or vision["detected_id"] == selected_id
+        ):
+            detected_id = vision["detected_id"]
+            confidence = vision["confidence"]
+            evidence = [vision.get("reason") or "vision match"]
+            method = "vision"
+
+    candidates = []
+    seen = set()
+    for format_id, score, hits in ranked[:5]:
+        seen.add(format_id)
+        candidates.append(
+            {
+                "id": format_id,
+                "name": FORMAT_DISPLAY_NAMES.get(format_id, format_id),
+                "score": score,
+                "hits": hits,
+            }
+        )
+    if detected_id and detected_id not in seen:
+        candidates.insert(
+            0,
+            {
+                "id": detected_id,
+                "name": FORMAT_DISPLAY_NAMES.get(detected_id, detected_id),
+                "score": round(confidence * 10),
+                "hits": evidence,
+            },
+        )
+
+    return {
+        "detected_id": detected_id or None,
+        "detected_name": FORMAT_DISPLAY_NAMES.get(detected_id, detected_id) if detected_id else None,
+        "confidence": round(confidence, 2),
+        "method": method,
+        "evidence": evidence,
+        "candidates": candidates,
+        "selected_id": selected_id or None,
+        "matches_selected": bool(detected_id and selected_id and detected_id == selected_id),
+    }
+
+
 def read_incoming(payload: bytes, filename: str, kind: str) -> dict:
     """Read pen cells on a Metco incoming sheet into that format's rows."""
     from app.incoming_formats import FORMATS, observation_keys, template_rows
@@ -476,14 +699,14 @@ def read_document(payload: bytes, filename: str, job_rows: list[dict], purpose: 
     for page_number, image in enumerate(images, start=1):
         try:
             checked = claude_read(image, job_rows, purpose)
-            except Exception as exc:
+        except Exception as exc:
             warnings.append(f"Page {page_number}: Read failed ({exc}).")
             continue
-            if checked.get("warning"):
-                warnings.append(checked["warning"])
-            for field, value in (checked.get("meta") or {}).items():
-                if value and not meta.get(field):
-                    meta[field] = value
+        if checked.get("warning"):
+            warnings.append(checked["warning"])
+        for field, value in (checked.get("meta") or {}).items():
+            if value and not meta.get(field):
+                meta[field] = value
         for raw in checked.get("rows") or []:
             if not isinstance(raw, dict):
                 continue

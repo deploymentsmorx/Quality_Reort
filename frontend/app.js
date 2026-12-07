@@ -29,7 +29,17 @@ const state = {
   device: null,
   downloadExport: null,
   formatSpec: null,
+  pendingUpload: null,
 };
+
+class ApiError extends Error {
+  constructor(message, status, detail) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.detail = detail;
+  }
+}
 
 const $ = (id) => document.getElementById(id);
 
@@ -58,14 +68,19 @@ async function api(path, options = {}) {
   const response = await fetch(path, { credentials: "include", ...options });
   if (!response.ok) {
     let message = response.statusText;
+    let detail = null;
     try {
       const body = await response.json();
-      message = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail);
+      detail = body.detail;
+      message =
+        typeof body.detail === "string"
+          ? body.detail
+          : body.detail?.message || JSON.stringify(body.detail);
     } catch (_error) {
       /* keep status text */
     }
     if (response.status === 401 && path !== "/api/login" && path !== "/api/me") showLogin();
-    throw new Error(message);
+    throw new ApiError(message, response.status, detail);
   }
   const type = response.headers.get("content-type") || "";
   if (type.includes("application/json")) return response.json();
@@ -252,19 +267,54 @@ function renderGrid() {
     const family = state.formatSpec?.family || (isIncoming() ? "incoming" : "");
     const tata = state.job?.report_format === "tata_mechanical";
     const pooja = state.job?.report_format === "pooja_mechanical";
-    const cells = [
-      field(row, "balloon_no", "balloon"),
-      field(row, "characteristic", "char"),
-      field(row, "nominal", "nominal"),
-    ];
-    if (family === "mechanical") {
-      cells.push(field(row, "unit", "zone"));
+    const ieMech = state.job?.report_format === "ie_mechanical";
+    const annexure = state.job?.report_format === "annexure_ir" || family === "annexure";
+    const ctq = state.job?.report_format === "ie_ctq" || family === "ctq";
+    const tldMini = state.job?.report_format === "tld_mini_gse2" || family === "tld_mini";
+    let cells;
+    if (annexure) {
+      cells = [
+        field(row, "balloon_no", "balloon"),
+        field(row, "instrument_id", "instrument"),
+        field(row, "nominal", "nominal"),
+        field(row, "instrument", "char"),
+      ];
+      observationFields().forEach((name) => cells.push(field(row, name, "measure")));
+    } else if (ctq) {
+      cells = [
+        field(row, "balloon_no", "balloon"),
+        field(row, "characteristic", "char"),
+        field(row, "nominal", "nominal"),
+        field(row, "tol", "tol"),
+        field(row, "instrument", "instrument", "instrumentNames"),
+      ];
+      observationFields().forEach((name) => cells.push(field(row, name, "measure")));
+      cells.push(field(row, "sheet_result", "sheet-result"));
+    } else if (tldMini) {
+      cells = [
+        field(row, "balloon_no", "balloon"),
+        field(row, "characteristic", "char"),
+        field(row, "unit", "zone"),
+        field(row, "tol_text", "tol"),
+        field(row, "instrument", "instrument", "instrumentNames"),
+      ];
+      observationFields().forEach((name) => cells.push(field(row, name, "measure")));
+      cells.push(field(row, "sheet_result", "sheet-result"));
+    } else {
+      cells = [
+        field(row, "balloon_no", "balloon"),
+        field(row, "characteristic", "char"),
+        field(row, "nominal", "nominal"),
+      ];
+      if (family === "mechanical") {
+        cells.push(field(row, "unit", "zone"));
+      }
+      cells.push(field(row, "tol", "tol"), field(row, "instrument", "instrument", "instrumentNames"));
+      if (tata || pooja || ieMech) {
+        cells.push(field(row, "instrument_id", "instrument"));
+      }
+      observationFields().forEach((name) => cells.push(field(row, name, "measure")));
     }
-    cells.push(field(row, "tol", "tol"), field(row, "instrument", "instrument", "instrumentNames"));
-    if (tata || pooja) {
-      cells.push(field(row, "instrument_id", "instrument"));
-    }
-    observationFields().forEach((name) => cells.push(field(row, name, "measure")));
     tr.append(...cells);
     const actions = document.createElement("td");
     actions.className = "row-actions";
@@ -362,7 +412,7 @@ function isNamedFormat() {
   return Boolean(state.job?.report_format);
 }
 
-const HTML_FORMAT_IDS = new Set(["inc520", "inc935738", "inc710639", "tmx150", "tata_mechanical", "pooja_mechanical", "ie_master"]);
+const HTML_FORMAT_IDS = new Set(["inc520", "inc935738", "inc710639", "tmx150", "tld_mini_gse2", "tata_mechanical", "pooja_mechanical", "ie_mechanical", "ie_ctq", "annexure_ir", "ie_master"]);
 
 function usesHtmlTemplate() {
   const id = state.job?.report_format;
@@ -399,11 +449,23 @@ function applyFormatChrome() {
   const fixed = document.querySelector(".ctq-fixed");
   const tata = state.job?.report_format === "tata_mechanical";
   const pooja = state.job?.report_format === "pooja_mechanical";
+  const ieMech = state.job?.report_format === "ie_mechanical";
+  const annexure = state.job?.report_format === "annexure_ir" || family === "annexure";
+  const ctq = state.job?.report_format === "ie_ctq" || family === "ctq";
+  const tldMini = state.job?.report_format === "tld_mini_gse2" || family === "tld_mini";
   if (fixed) {
     if (tata) {
       fixed.textContent = state.formatSpec?.company || "TATA ADVANCED SYSTEMS";
     } else if (pooja) {
       fixed.textContent = state.formatSpec?.company || "POOJA ENGINEERING WORKS";
+    } else if (ieMech) {
+      fixed.textContent = state.formatSpec?.company || "INGENIOUS ENGINEERING PVT LTD";
+    } else if (annexure) {
+      fixed.textContent = "Annexure to Inspection Report";
+    } else if (ctq) {
+      fixed.textContent = "CTQ Inspection report";
+    } else if (tldMini) {
+      fixed.textContent = "TLD Mini GSE -2";
     } else {
       const reportTitle = state.formatSpec?.title;
       fixed.textContent =
@@ -415,12 +477,18 @@ function applyFormatChrome() {
     }
   }
   const labels = state.formatSpec?.observation_labels || [];
-  const serialHead = tata && state.job?.serial_number ? state.job.serial_number : null;
+  const serialHead = (tata || ieMech) && state.job?.serial_number ? state.job.serial_number : null;
   const obsHeads = serialHead ? [serialHead] : labels;
   let heads;
-  if (family === "tmx") {
+  if (annexure) {
+    heads = ["Sl. No.", "BOM Item No.", "Part No.", "Desription", "Part Serial No.", "IR No.", ""];
+  } else if (ctq) {
+    heads = ["Sl No", "Characteristics", "Value", "Tol", "Instrument", ...labels, "Result", ""];
+  } else if (tldMini) {
+    heads = ["Item No.", "Description / Parameter", "Min", "Max", "Instrument Used", ...labels, "Status", ""];
+  } else if (family === "tmx") {
     heads = ["Sl no", "Parameter Description", "Dim", "Tol", "Instrument Used", ...labels, ""];
-  } else if (tata || pooja) {
+  } else if (tata || pooja || ieMech) {
     heads = ["Sr", "Parameters", "Specification", "Zone", "Tol.", "Instrument", "Inst. ID", ...obsHeads, ""];
   } else if (family === "mechanical") {
     heads = ["Sr", "Parameters", "Specification", "Zone", "Tol.", "Instrument", ...labels, ""];
@@ -801,38 +869,92 @@ async function submitUpload(event) {
     toast("Choose a PDF or image first.");
     return;
   }
-  const body = new FormData();
-  body.append("file", file);
-  body.append("purpose", state.uploadPurpose);
-  body.append("replace", $("replaceValues").checked ? "true" : "false");
-  if (state.uploadPurpose === "incoming") body.append("format_id", $("reportFormat").value);
-  const endpoint = state.uploadTarget === "new" || !state.job ? "/api/upload" : `/api/jobs/${state.job.id}/upload`;
   $("uploadSubmit").disabled = true;
   $("uploadSubmit").textContent = "Reading…";
   try {
-    const payload = await api(endpoint, { method: "POST", body });
-    $("uploadDialog").close();
-    state.job = payload.job;
-    state.rows = payload.rows;
-    state.dirty = false;
-    await refreshFormatSpec();
-    if (payload.instruments) state.instruments = payload.instruments;
-    else state.instruments = await api("/api/instruments");
-    fillLists();
-    fillJobForm();
-    showWork(true);
-    applyFormatChrome();
-    refreshFilters();
-    renderSummary(payload.summary);
-    await loadJobs();
-    const summary = payload.summary;
-    const when = payload.job?.report_date ? ` Date: ${payload.job.report_date}.` : "";
-    toast(`Filled ${summary.filled_cells || 0} cells.${when} ${(summary.left_blank || []).length} left blank.`);
+    await runIncomingUpload(file, $("reportFormat").value, false);
   } catch (error) {
+    if (error instanceof ApiError && error.status === 409 && error.detail?.code === "format_mismatch") {
+      $("uploadDialog").close();
+      openFormatMismatch(error.detail, file);
+      return;
+    }
     toast(error.message);
   } finally {
     $("uploadSubmit").disabled = false;
     $("uploadSubmit").textContent = "Read and fill";
+  }
+}
+
+async function runIncomingUpload(file, formatId, forceFormat) {
+  const body = new FormData();
+  body.append("file", file);
+  body.append("purpose", state.uploadPurpose);
+  body.append("replace", $("replaceValues").checked ? "true" : "false");
+  if (state.uploadPurpose === "incoming") body.append("format_id", formatId || "");
+  body.append("force_format", forceFormat ? "true" : "false");
+  const endpoint = state.uploadTarget === "new" || !state.job ? "/api/upload" : `/api/jobs/${state.job.id}/upload`;
+  const payload = await api(endpoint, { method: "POST", body });
+  $("uploadDialog").close();
+  if ($("formatMismatchDialog").open) $("formatMismatchDialog").close();
+  state.pendingUpload = null;
+  state.job = payload.job;
+  state.rows = payload.rows;
+  state.dirty = false;
+  await refreshFormatSpec();
+  if (payload.instruments) state.instruments = payload.instruments;
+  else state.instruments = await api("/api/instruments");
+  fillLists();
+  fillJobForm();
+  showWork(true);
+  applyFormatChrome();
+  refreshFilters();
+  renderSummary(payload.summary);
+  await loadJobs();
+  const summary = payload.summary;
+  const when = payload.job?.report_date ? ` Date: ${payload.job.report_date}.` : "";
+  toast(`Filled ${summary.filled_cells || 0} cells.${when} ${(summary.left_blank || []).length} left blank.`);
+}
+
+function openFormatMismatch(detail, file) {
+  state.pendingUpload = { file, detail };
+  $("formatMismatchMessage").textContent =
+    detail.message ||
+    `This sheet looks like “${detail.detected_name || detail.detected_id}”, not “${detail.selected_name || detail.selected_id}”.`;
+  const select = $("formatMismatchSelect");
+  select.replaceChildren();
+  const source = $("reportFormat");
+  [...source.options]
+    .filter((option) => option.value)
+    .forEach((option) => select.append(new Option(option.textContent, option.value)));
+  const preferred = detail.detected_id || detail.selected_id || "";
+  if ([...select.options].some((option) => option.value === preferred)) select.value = preferred;
+  $("formatMismatchDialog").showModal();
+}
+
+async function continueFormatMismatch() {
+  const pending = state.pendingUpload;
+  if (!pending?.file) {
+    $("formatMismatchDialog").close();
+    return;
+  }
+  const formatId = $("formatMismatchSelect").value;
+  if (!formatId) {
+    toast("Select the correct format first.");
+    return;
+  }
+  const btn = $("formatMismatchContinue");
+  btn.disabled = true;
+  btn.textContent = "Reading…";
+  try {
+    $("reportFormat").value = formatId;
+    await chooseFormat(formatId);
+    await runIncomingUpload(pending.file, formatId, true);
+  } catch (error) {
+    toast(error.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Use this format and fill";
   }
 }
 
@@ -1016,6 +1138,13 @@ function wire() {
   $("downloadClose").addEventListener("click", () => $("downloadDialog").close());
   $("downloadSave").addEventListener("click", () => saveExportFromTap().catch((error) => toast(error.message)));
   $("uploadForm").addEventListener("submit", submitUpload);
+  $("formatMismatchCancel").addEventListener("click", () => {
+    state.pendingUpload = null;
+    $("formatMismatchDialog").close();
+  });
+  $("formatMismatchContinue").addEventListener("click", () => {
+    continueFormatMismatch().catch((error) => toast(error.message));
+  });
   $("uploadFile").addEventListener("change", () => {
     const file = $("uploadFile").files[0];
     $("dropLabel").textContent = file ? file.name : "Drop a PDF or photo here, or click to choose";

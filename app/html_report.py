@@ -219,8 +219,8 @@ def _fill_tata(pack: dict, job: dict, rows: list[dict]) -> dict:
     import copy
 
     header = copy.deepcopy(pack["header"])
-    header["loc"] = job.get("company_name") or header.get("loc") or ""
-    header["supplier"] = job.get("supplier_name") or header.get("supplier") or ""
+    header["loc"] = job.get("company_name") or header.get("loc") or "ECity/Vemagal"
+    header["supplier"] = job.get("supplier_name") or header.get("supplier") or "INGENIOUS ENGINEERING PVT LTD"
     header["drg"] = job.get("part_number") or header.get("drg") or ""
     header["desc"] = job.get("part_name") or header.get("desc") or ""
     header["raw"] = job.get("material") or header.get("raw") or ""
@@ -233,11 +233,15 @@ def _fill_tata(pack: dict, job: dict, rows: list[dict]) -> dict:
     header["date"] = job.get("report_date") or header.get("date") or ""
     header["wo"] = job.get("work_order") or header.get("wo") or ""
     header["part"] = job.get("serial_number") or header.get("part") or ""
+    header["issue"] = job.get("revision") or header.get("issue") or ""
+    header["route"] = job.get("grn_number") or header.get("route") or ""
+    header["visual"] = header.get("visual") or ""
 
     sheets = copy.deepcopy(pack["sheets"])
     for sheet in sheets:
         for item in sheet.get("rows") or []:
             item["v"] = ""
+            item["rmk"] = ""
     row_map = {int(row.get("sort_index") or 0): row for row in rows}
     cursor = 0
     for sheet in sheets:
@@ -245,13 +249,194 @@ def _fill_tata(pack: dict, job: dict, rows: list[dict]) -> dict:
             hit = row_map.get(cursor)
             cursor += 1
             if not hit:
-                item["v"] = ""
                 continue
             item["v"] = _text(hit, "m1")
+            item["rmk"] = _text(hit, "sheet_result") or _text(hit, "ocr_note")
             if hit.get("instrument_id"):
                 item["id"] = hit["instrument_id"]
     sheets = _prune_tata_sheets(sheets)
     return {"header": header, "sheets": sheets}
+
+
+def _fill_ie(pack: dict, job: dict, rows: list[dict]) -> dict:
+    import copy
+
+    header = copy.deepcopy(pack["header"])
+    header["loc"] = job.get("company_name") or header.get("loc") or "ECity/Vemagal"
+    header["supplier"] = job.get("supplier_name") or header.get("supplier") or "INGENIOUS ENGINEERING PVT LTD"
+    header["drg"] = job.get("part_number") or header.get("drg") or ""
+    header["desc"] = job.get("part_name") or header.get("desc") or ""
+    header["raw"] = job.get("material") or header.get("raw") or ""
+    header["fin"] = job.get("finish_treatment") or header.get("fin") or ""
+    header["qty"] = job.get("mass") or header.get("qty") or "01"
+    header["lot"] = job.get("lot_size") or header.get("lot") or ""
+    header["sample"] = job.get("sample_size") or header.get("sample") or ""
+    header["po"] = job.get("po_number") or header.get("po") or ""
+    header["irn"] = job.get("doc_number") or header.get("irn") or ""
+    header["date"] = job.get("report_date") or header.get("date") or ""
+    header["issue"] = job.get("revision") or header.get("issue") or ""
+    header["mr"] = job.get("grn_number") or header.get("mr") or ""
+    header["route"] = job.get("work_order") or header.get("route") or ""
+    header["part"] = job.get("serial_number") or header.get("part") or "10-01"
+    header["heat"] = job.get("drawing_number") or header.get("heat") or ""
+    header["proj"] = job.get("customer") or header.get("proj") or ""
+
+    sheets = copy.deepcopy(pack["sheets"])
+    for sheet in sheets:
+        for item in sheet.get("rows") or []:
+            item["v"] = ""
+            item["rmk"] = ""
+    row_map = {int(row.get("sort_index") or 0): row for row in rows}
+    cursor = 0
+    for sheet in sheets:
+        for item in sheet.get("rows") or []:
+            hit = row_map.get(cursor)
+            cursor += 1
+            if not hit:
+                continue
+            item["sl"] = _text(hit, "balloon_no") or item.get("sl", "")
+            item["p"] = _text(hit, "characteristic") or item.get("p", "")
+            # characteristic may be "1  Linear" — keep as printed
+            token = _text(hit, "characteristic")
+            if token and "  " in token:
+                sl, _, rest = token.partition("  ")
+                if sl.strip().isdigit():
+                    item["sl"] = sl.strip()
+                    item["p"] = rest.strip() or item.get("p", "")
+            item["s"] = _text(hit, "nominal") or item.get("s", "")
+            item["z"] = _text(hit, "unit") or item.get("z", "")
+            item["t"] = _text(hit, "tol_text") or item.get("t", "")
+            item["i"] = _text(hit, "instrument") or item.get("i", "")
+            item["id"] = _text(hit, "instrument_id") or item.get("id", "")
+            item["v"] = _text(hit, "m1")
+            item["rmk"] = _text(hit, "sheet_result")
+    return {"header": header, "sheets": sheets}
+
+
+def _fill_tld_mini(pack: dict, job: dict, rows: list[dict]) -> dict:
+    import copy
+
+    header = copy.deepcopy(pack.get("header") or {})
+    header["client"] = job.get("customer") or header.get("client") or "TLD (India) Pvt Ltd"
+    header["model"] = job.get("part_name") or header.get("model") or ""
+    header["pn"] = job.get("part_number") or header.get("pn") or ""
+    header["chassis"] = job.get("job_number") or header.get("chassis") or ""
+    header["date"] = job.get("report_date") or header.get("date") or ""
+    header["sno"] = job.get("serial_number") or header.get("sno") or ""
+    header["unit"] = job.get("mass") or header.get("unit") or ""
+
+    items = copy.deepcopy(pack.get("rows") or [])
+    data_rows = [item for item in items if item.get("sec") is None]
+    for item in data_rows:
+        item["a"] = ""
+        item["b"] = ""
+        item["r"] = ""
+        item["rmk"] = ""
+    measurable = [row for row in rows if not str(row.get("characteristic") or "").startswith("SEC ")]
+    row_map = {int(row.get("sort_index") or 0): row for row in measurable}
+    # Also map by sequential data index
+    for index, item in enumerate(data_rows):
+        hit = row_map.get(index)
+        if hit is None and index < len(measurable):
+            hit = measurable[index]
+        if not hit:
+            continue
+        item["sl"] = _text(hit, "balloon_no") or item.get("sl", "")
+        token = _text(hit, "characteristic")
+        if token and "  " in token:
+            sl, _, rest = token.partition("  ")
+            if sl.strip().isdigit():
+                item["sl"] = sl.strip()
+                item["p"] = rest.strip()
+            else:
+                item["p"] = token
+        else:
+            item["p"] = token
+        item["min"] = _text(hit, "unit")
+        item["max"] = _text(hit, "tol_text")
+        item["i"] = _text(hit, "instrument")
+        item["a"] = _text(hit, "m1")
+        item["b"] = _text(hit, "m2")
+        item["r"] = _text(hit, "sheet_result")
+        item["rmk"] = _text(hit, "ocr_note")
+    return {"header": header, "rows": items}
+
+
+def _fill_ctq(pack: dict, job: dict, rows: list[dict]) -> dict:
+    import copy
+
+    header = copy.deepcopy(pack.get("header") or {})
+    header["company"] = job.get("company_name") or header.get("company") or "Ingenious engineering Pvt Ltd"
+    header["doc"] = job.get("doc_number") or header.get("doc") or "IEPL/F/CTQ/03"
+    header["customer"] = job.get("customer") or header.get("customer") or ""
+    header["drg"] = job.get("drawing_number") or job.get("part_number") or header.get("drg") or ""
+    header["part"] = job.get("part_name") or header.get("part") or ""
+    header["date"] = job.get("report_date") or header.get("date") or ""
+    header["shift"] = job.get("work_order") or header.get("shift") or ""
+    header["inspected"] = job.get("prepared_by") or header.get("inspected") or ""
+    header["approved"] = job.get("approved_by") or header.get("approved") or ""
+
+    pages = copy.deepcopy(pack.get("pages") or [])
+    for page in pages:
+        for item in page:
+            item["a"] = ""
+            item["b"] = ""
+            item["r"] = ""
+            item["rmk"] = ""
+    row_map = {int(row.get("sort_index") or 0): row for row in rows}
+    cursor = 0
+    for page in pages:
+        for item in page:
+            hit = row_map.get(cursor)
+            cursor += 1
+            if not hit:
+                continue
+            item["sl"] = _text(hit, "balloon_no") or item.get("sl", "")
+            token = _text(hit, "characteristic")
+            if token and "  " in token:
+                sl, _, rest = token.partition("  ")
+                if sl.strip().isdigit():
+                    item["sl"] = sl.strip()
+                    item["p"] = rest.strip()
+                else:
+                    item["p"] = token
+            else:
+                item["p"] = token
+            item["s"] = _text(hit, "nominal")
+            item["t"] = _text(hit, "tol_text")
+            item["i"] = _text(hit, "instrument")
+            item["a"] = _text(hit, "m1")
+            item["b"] = _text(hit, "m2")
+            item["r"] = _text(hit, "sheet_result")
+            item["rmk"] = _text(hit, "ocr_note")
+    return {"header": header, "pages": pages}
+
+
+def _fill_annexure(pack: dict, job: dict, rows: list[dict]) -> dict:
+    import copy
+
+    header = copy.deepcopy(pack.get("header") or {})
+    header["assembly_ir"] = job.get("doc_number") or header.get("assembly_ir") or ""
+
+    items = copy.deepcopy(pack.get("rows") or [])
+    for item in items:
+        item["bom"] = ""
+        item["part"] = ""
+        item["desc"] = ""
+        item["psn"] = ""
+        item["ir"] = ""
+    row_map = {int(row.get("sort_index") or 0): row for row in rows}
+    for index, item in enumerate(items):
+        hit = row_map.get(index)
+        if not hit:
+            continue
+        item["sl"] = _text(hit, "balloon_no") or item.get("sl", "")
+        item["bom"] = _text(hit, "instrument_id")
+        item["part"] = _text(hit, "nominal")
+        item["desc"] = _text(hit, "instrument")
+        item["psn"] = _text(hit, "m1")
+        item["ir"] = _text(hit, "m2")
+    return {"header": header, "rows": items}
 
 
 def _fill_pooja(pack: dict, job: dict, rows: list[dict]) -> dict:
@@ -315,12 +500,20 @@ def _payload(kind: str, job: dict, rows: list[dict]) -> dict:
         return {"kind": "tata", **_fill_tata(pack["tata_mechanical"], job, ordered)}
     if spec.get("html_kind") == "pooja":
         return {"kind": "pooja", **_fill_pooja(pack["pooja_mechanical"], job, ordered)}
+    if spec.get("html_kind") == "ie":
+        return {"kind": "ie", **_fill_ie(pack["ie_mechanical"], job, ordered)}
+    if spec.get("html_kind") == "annexure":
+        return {"kind": "annexure", **_fill_annexure(pack["annexure_ir"], job, ordered)}
+    if spec.get("html_kind") == "ctq":
+        return {"kind": "ctq", **_fill_ctq(pack["ie_ctq"], job, ordered)}
+    if spec.get("html_kind") == "tld_mini":
+        return {"kind": "tld_mini", **_fill_tld_mini(pack["tld_mini_gse2"], job, ordered)}
     raise ValueError(f"Format {kind} is not backed by an HTML template.")
 
 
 def _inject_pdf_styles(html: str, kind: str) -> str:
     """Do not override template colours/fonts — only hide the edit bar for PDF."""
-    landscape = kind in {"tata_mechanical", "pooja_mechanical"}
+    landscape = kind in {"tata_mechanical", "pooja_mechanical", "ie_mechanical", "tld_mini_gse2"}
     page = "A4 landscape" if landscape else "A4"
     sheet = ".sheet { max-width: none !important; width: 100% !important; margin: 0 auto !important; }" if landscape else ""
     patch = f"""
@@ -340,7 +533,7 @@ def _pdf_page_rect(kind: str):
     """Metso and TMX stay portrait. TATA and IE Master are landscape."""
     import pymupdf as fitz
 
-    if kind in {"ie_master", "tata_mechanical", "pooja_mechanical"}:
+    if kind in {"ie_master", "tata_mechanical", "pooja_mechanical", "ie_mechanical", "tld_mini_gse2"}:
         full = fitz.paper_rect("a4-l")
     else:
         full = fitz.paper_rect("a4")
@@ -469,9 +662,27 @@ if (__PAYLOAD__.kind === 'metso') {{
   if (typeof document !== 'undefined' && typeof build !== 'undefined') {{
     document.getElementById('root').innerHTML = build({{}});
   }}
-}} else if (__PAYLOAD__.kind === 'pooja') {{
+}} else if (__PAYLOAD__.kind === 'pooja' || __PAYLOAD__.kind === 'ie') {{
   H = __PAYLOAD__.header;
   SHEETS = __PAYLOAD__.sheets;
+  if (typeof document !== 'undefined' && typeof build !== 'undefined') {{
+    document.getElementById('root').innerHTML = build();
+  }}
+}} else if (__PAYLOAD__.kind === 'annexure') {{
+  H = __PAYLOAD__.header;
+  ROWS = __PAYLOAD__.rows;
+  if (typeof document !== 'undefined' && typeof build !== 'undefined') {{
+    document.getElementById('root').innerHTML = build();
+  }}
+}} else if (__PAYLOAD__.kind === 'ctq') {{
+  H = __PAYLOAD__.header;
+  PAGES = __PAYLOAD__.pages;
+  if (typeof document !== 'undefined' && typeof build !== 'undefined') {{
+    document.getElementById('root').innerHTML = build();
+  }}
+}} else if (__PAYLOAD__.kind === 'tld_mini') {{
+  H = __PAYLOAD__.header;
+  ROWS = __PAYLOAD__.rows;
   if (typeof document !== 'undefined' && typeof build !== 'undefined') {{
     document.getElementById('root').innerHTML = build();
   }}

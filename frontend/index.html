@@ -198,6 +198,18 @@
     </form>
   </dialog>
 
+  <dialog id="formatMismatchDialog">
+    <h2>Wrong format selected</h2>
+    <p class="hint" id="formatMismatchMessage">This upload does not match the format you chose.</p>
+    <label>Select the correct format
+      <select id="formatMismatchSelect" aria-label="Correct report format"></select>
+    </label>
+    <div class="dialog-actions">
+      <button type="button" id="formatMismatchCancel">Cancel</button>
+      <button type="button" class="solid" id="formatMismatchContinue">Use this format and fill</button>
+    </div>
+  </dialog>
+
   <dialog id="downloadDialog">
     <h2>Save file</h2>
     <p class="hint" id="downloadHelp">Tap the green button below. When Samsung shows <strong>Share</strong>, pick <strong>Save to My Files</strong> or <strong>Downloads</strong>.</p>
@@ -302,6 +314,6 @@
 
   <div id="toast" role="status"></div>
   </div>
-  <script src="/static/app.js?v=51"></script>
+  <script src="/static/app.js?v=56"></script>
 </body>
 </html>

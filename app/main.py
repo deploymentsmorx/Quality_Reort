@@ -862,11 +862,21 @@ async def upload_to_job(
     purpose: str = Form("report"),
     replace: str = Form("false"),
     format_id: str = Form(""),
+    force_format: str = Form("false"),
 ):
     payload = await _read_upload(file)
     with db_session() as session:
         job = load_job(session, job_id)
-        return _run_upload(session, job, payload, file.filename or "upload", purpose, _flag(replace), format_id)
+        return _run_upload(
+            session,
+            job,
+            payload,
+            file.filename or "upload",
+            purpose,
+            _flag(replace),
+            format_id,
+            _flag(force_format),
+        )
 
 
 @app.post("/api/upload")
@@ -875,6 +885,7 @@ async def upload_new_job(
     purpose: str = Form("report"),
     replace: str = Form("false"),
     format_id: str = Form(""),
+    force_format: str = Form("false"),
 ):
     payload = await _read_upload(file)
     with db_session() as session:
@@ -882,7 +893,16 @@ async def upload_new_job(
         job = Job(job_number=number, part_name=Path(file.filename or "").stem, client_id=actor()["client_id"])
         session.add(job)
         session.flush()
-        return _run_upload(session, job, payload, file.filename or "upload", purpose, _flag(replace), format_id)
+        return _run_upload(
+            session,
+            job,
+            payload,
+            file.filename or "upload",
+            purpose,
+            _flag(replace),
+            format_id,
+            _flag(force_format),
+        )
 
 
 def _run_upload(
@@ -893,9 +913,17 @@ def _run_upload(
     purpose: str,
     replace: bool,
     format_id: str = "",
+    force_format: bool = False,
 ):
     if purpose == "incoming" or format_id.strip() in FORMATS:
-        return _run_incoming_upload(session, job, payload, filename, format_id.strip() or job.report_format)
+        return _run_incoming_upload(
+            session,
+            job,
+            payload,
+            filename,
+            format_id.strip() or job.report_format,
+            force_format=force_format,
+        )
     if purpose not in {"report", "filled", "plan"}:
         raise HTTPException(status_code=400, detail="Unknown upload purpose.")
     instruments = instrument_list(session)
@@ -933,9 +961,39 @@ def _run_upload(
     }
 
 
-def _run_incoming_upload(session: Session, job: Job, payload: bytes, filename: str, format_id: str):
+def _run_incoming_upload(
+    session: Session,
+    job: Job,
+    payload: bytes,
+    filename: str,
+    format_id: str,
+    force_format: bool = False,
+):
     if format_id not in FORMATS:
         raise HTTPException(status_code=400, detail="Select one of the incoming formats, then upload the pen-filled sheet.")
+    if not force_format:
+        from app.ocr_pipeline import guess_report_format
+
+        guess = guess_report_format(payload, filename, selected_id=format_id)
+        detected = guess.get("detected_id")
+        confidence = float(guess.get("confidence") or 0)
+        if detected and detected != format_id and confidence >= 0.55:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "format_mismatch",
+                    "message": (
+                        f"This sheet looks like “{guess.get('detected_name') or detected}”, "
+                        f"not “{FORMATS[format_id]['name']}”. Pick the correct format to continue."
+                    ),
+                    "selected_id": format_id,
+                    "selected_name": FORMATS[format_id]["name"],
+                    "detected_id": detected,
+                    "detected_name": guess.get("detected_name") or detected,
+                    "confidence": confidence,
+                    "candidates": guess.get("candidates") or [],
+                },
+            )
     try:
         read = read_incoming(payload, filename, format_id)
     except ValueError as exc:

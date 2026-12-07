@@ -148,6 +148,57 @@ def _pooja_rows(sheets: list[dict]) -> list[dict]:
     return rows
 
 
+def _annexure_rows(items: list[dict]) -> list[dict]:
+    rows: list[dict] = []
+    for item in items or []:
+        row = _row(
+            "Annexure",
+            str(item.get("sl") or ""),
+            str(item.get("part") or ""),
+            "",
+            str(item.get("desc") or ""),
+            zone="",
+        )
+        row["inst_id"] = str(item.get("bom") or "")
+        rows.append(row)
+    return rows
+
+
+def _ctq_rows(pages: list[list[dict]]) -> list[dict]:
+    rows: list[dict] = []
+    for page_no, page in enumerate(pages or [], start=1):
+        for item in page:
+            row = _row(
+                f"Page {page_no}",
+                f"{item.get('sl', '')}  {item.get('p', '')}".strip(),
+                str(item.get("s") or ""),
+                str(item.get("t") or ""),
+                str(item.get("i") or ""),
+            )
+            rows.append(row)
+    return rows
+
+
+def _tld_mini_rows(items: list[dict]) -> list[dict]:
+    rows: list[dict] = []
+    section = "Checks"
+    for item in items or []:
+        if item.get("sec") is not None:
+            section = str(item.get("sec") or "Checks")
+            continue
+        # zone/tolerance reused as Min/Max free-text for this format
+        row = _row(
+            section,
+            f"{item.get('sl', '')}  {item.get('p', '')}".strip(),
+            "",
+            str(item.get("max") or ""),
+            str(item.get("i") or ""),
+            zone=str(item.get("min") or ""),
+        )
+        rows.append(row)
+    return rows
+
+
 def html_format_specs() -> dict[str, dict]:
     pack = _pack()
     if not pack:
@@ -221,7 +272,7 @@ def html_format_specs() -> dict[str, dict]:
 
     header = pack["tata_mechanical"]["header"]
     specs["tata_mechanical"] = {
-        "name": "TATA ADVANCED SYSTEMS — Locking Cyl Mtg Bracket",
+        "name": "TATA Advance System",
         "family": "mechanical",
         "format": "tata",
         "title": "INSPECTION REPORT - Mechanical",
@@ -231,7 +282,7 @@ def html_format_specs() -> dict[str, dict]:
         "part_name": header["desc"],
         "customer": "",
         "form_no": "HQA-TMP12",
-        "form_rev": "v3.0",
+        "form_rev": "",
         "obs_groups": [("Actual", 1)],
         "html_template": "Tata_Advanced_Systems_Inspection_R1.html",
         "html_kind": "tata",
@@ -255,6 +306,83 @@ def html_format_specs() -> dict[str, dict]:
             "html_template": "Pooja_Engineering_Works_Inspection_R1.html",
             "html_kind": "pooja",
             "rows": _pooja_rows(pack["pooja_mechanical"]["sheets"]),
+        }
+
+    if "ie_mechanical" in pack:
+        header = pack["ie_mechanical"]["header"]
+        specs["ie_mechanical"] = {
+            "name": "INGENIOUS ENGINEERING PVT LTD",
+            "family": "mechanical",
+            "format": "ie",
+            "title": "INSPECTION REPORT - Mechanical",
+            "title_continuation": "INSPECTION REPORT - Additional Sheet",
+            "company": "INGENIOUS ENGINEERING PVT LTD",
+            "part_number": header.get("drg") or "",
+            "part_name": header.get("desc") or "",
+            "customer": "",
+            "form_no": "HQA-TMP12",
+            "form_rev": "v3.1",
+            "obs_groups": [("Actual", 1)],
+            "html_template": "Ingenious_Engineering_Inspection_Mechanical.html",
+            "html_kind": "ie",
+            "rows": _tata_rows(pack["ie_mechanical"]["sheets"]),
+        }
+
+    if "annexure_ir" in pack:
+        header = pack["annexure_ir"]["header"]
+        specs["annexure_ir"] = {
+            "name": "Annexure to Inspection Report",
+            "family": "annexure",
+            "format": "annexure",
+            "title": "Annexure to Inspection Report",
+            "company": "INGENIOUS ENGINEERING PVT LTD",
+            "part_number": "",
+            "part_name": "",
+            "customer": "",
+            "form_no": "",
+            "form_rev": "",
+            "obs_groups": [("Part Serial No.", 1), ("IR No.", 1)],
+            "html_template": "Annexure_to_Inspection_Report.html",
+            "html_kind": "annexure",
+            "rows": _annexure_rows(pack["annexure_ir"].get("rows") or []),
+        }
+
+    if "ie_ctq" in pack:
+        header = pack["ie_ctq"]["header"]
+        specs["ie_ctq"] = {
+            "name": "Ingenious engineering Pvt Ltd - CTQ Inspection report",
+            "family": "ctq",
+            "format": "ctq",
+            "title": "CTQ Inspection report",
+            "company": header.get("company") or "Ingenious engineering Pvt Ltd",
+            "part_number": header.get("drg") or "",
+            "part_name": header.get("part") or "",
+            "customer": header.get("customer") or "",
+            "form_no": header.get("doc") or "IEPL/F/CTQ/03",
+            "form_rev": "",
+            "obs_groups": [("Job 1 Observed", 1), ("Job 2 Observed", 1)],
+            "html_template": "Ingenious_CTQ_Inspection_Report.html",
+            "html_kind": "ctq",
+            "rows": _ctq_rows(pack["ie_ctq"].get("pages") or []),
+        }
+
+    if "tld_mini_gse2" in pack:
+        header = pack["tld_mini_gse2"]["header"]
+        specs["tld_mini_gse2"] = {
+            "name": "TLD Mini GSE -2",
+            "family": "tld_mini",
+            "format": "tld_mini",
+            "title": "TLD Mini GSE -2",
+            "company": header.get("client") or "TLD (India) Pvt Ltd",
+            "part_number": header.get("pn") or "",
+            "part_name": header.get("model") or "",
+            "customer": header.get("client") or "TLD (India) Pvt Ltd",
+            "form_no": "",
+            "form_rev": "",
+            "obs_groups": [("Actual Observation (LHS)", 1), ("Actual Observation (RHS)", 1)],
+            "html_template": "TLD_Mini_GSE_2_Inspection.html",
+            "html_kind": "tld_mini",
+            "rows": _tld_mini_rows(pack["tld_mini_gse2"].get("rows") or []),
         }
 
     return specs

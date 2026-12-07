@@ -1,0 +1,40 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>TLD Mini GSE -2</title><style>
+:root{--bg:#eef0f3;--paper:#fff;--ink:#111;--hd:#e8e8e8;--sec:#d9d9d9;box-sizing:border-box}
+body{margin:0;background:var(--bg);font:11px/1.25 Arial,Helvetica,sans-serif;color:var(--ink)}
+.bar{padding:10px 16px;font-size:13px;display:flex;gap:10px;align-items:center;color:#ccc;background:#2a2d33}.bar button{padding:6px 12px;cursor:pointer}
+.sheet{background:var(--paper);color:var(--ink);margin:12px auto;padding:12px;max-width:1100px;overflow-x:auto;border:1px solid #999}
+table{border-collapse:collapse;width:100%}td,th{border:1px solid #222;padding:3px 4px;vertical-align:middle}
+.c{text-align:center}.hd{background:var(--hd);font-weight:bold}.sec{background:var(--sec);font-weight:bold}
+.fill{color:#0a2a9c;font-family:"Comic Sans MS","Segoe Print",cursive;text-align:center}
+.ttl{font-weight:bold;font-size:16px}
+@media print{body{background:#fff}.bar{display:none}.sheet{margin:0;border:0;max-width:none;padding:0}@page{size:A4 landscape;margin:6mm}}
+</style></head><body><div class="bar"><b>TLD Mini GSE -2</b><span>Everything is editable</span><button onclick="window.print()">Print / Save PDF</button></div><div id="root" contenteditable="true" spellcheck="false"></div>
+<script>
+// ===== DATA: edit here =====
+const H={title:"TLD Mini GSE -2",model:"",chassis:"",pn:"",date:"",sno:"",unit:"",client:"TLD (India) Pvt Ltd"};
+const blank=(n)=>({sl:String(n),p:"",min:"",max:"",i:"",a:"",b:"",r:"",rmk:""});
+let n=1;
+const ROWS=[];
+function addSec(label){ROWS.push({sec:label});}
+function addRows(count){for(let i=0;i<count;i++)ROWS.push(blank(n++));}
+addSec("General / Visual");
+addRows(4);
+addSec("Dimensional checks");
+addRows(15);
+addSec("Assembly / Functional");
+addRows(60);
+const E=(t,c="")=>`<td class="${c}" contenteditable>${t??""}</td>`;
+function build(){
+ let h=`<div class="sheet"><table>
+ <tr><td class="ttl" colspan="5" contenteditable>${H.title}</td><td colspan="4">Client: <span contenteditable>${H.client||""}</span></td></tr>
+ <tr><td>Model</td><td colspan="2" contenteditable>${H.model||""}</td><td>Chassis No / Job No</td><td colspan="2" class="fill" contenteditable>${H.chassis||""}</td><td>PN</td><td colspan="2" contenteditable>${H.pn||""}</td></tr>
+ <tr><td>Date</td><td colspan="2" class="fill" contenteditable>${H.date||""}</td><td>S.No</td><td colspan="2" contenteditable>${H.sno||""}</td><td>Unit</td><td colspan="2" contenteditable>${H.unit||""}</td></tr>
+ <tr class="hd c"><td>Item No.</td><td>Description / Parameter</td><td>Min</td><td>Max</td><td>Instrument Used</td><td>Actual Observation (LHS)</td><td>Actual Observation (RHS)</td><td>Status</td><td>Remarks</td></tr>`;
+ ROWS.forEach(r=>{
+  if(r.sec!==undefined){h+=`<tr class="sec"><td colspan="9" contenteditable>${r.sec}</td></tr>`;return;}
+  h+=`<tr>${E(r.sl,"c")}${E(r.p)}${E(r.min,"c")}${E(r.max,"c")}${E(r.i,"c")}${E(r.a,"fill")}${E(r.b,"fill")}${E(r.r,"fill")}${E(r.rmk||"")}</tr>`;
+ });
+ return h+`<tr><td colspan="3">Prepared By:</td><td colspan="3">Approved By:</td><td colspan="3">Customer Sign:</td></tr></table></div>`;
+}
+document.getElementById("root").innerHTML=build();
+</script></body></html>

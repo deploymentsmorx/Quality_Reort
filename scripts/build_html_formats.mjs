@@ -29,6 +29,16 @@ const poojaHtml = fs.readFileSync(
 );
 const pooja = scriptReturn(poojaHtml, ["H", "SHEETS"]);
 
+const ieHtml = fs.readFileSync(
+  path.join(root, "frontend", "report-templates", "Ingenious_Engineering_Inspection_Mechanical.html"),
+  "utf8",
+);
+const ie = scriptReturn(ieHtml, ["H", "SHEETS"]);
+let ieN = 1;
+for (const sheet of ie.SHEETS) {
+  for (const row of sheet.rows) row.sl = String(ieN++);
+}
+
 const pack = {
   inc520: { template: "Metso_Inspection_R1.html", record: R[0] },
   inc710639: { template: "Metso_Inspection_R3.html", record: R[1] },
@@ -40,6 +50,47 @@ const pack = {
     header: pooja.H,
     sheets: pooja.SHEETS,
   },
+  ie_mechanical: {
+    template: "Ingenious_Engineering_Inspection_Mechanical.html",
+    header: ie.H,
+    sheets: ie.SHEETS,
+  },
+  annexure_ir: (() => {
+    const annexHtml = fs.readFileSync(
+      path.join(root, "frontend", "report-templates", "Annexure_to_Inspection_Report.html"),
+      "utf8",
+    );
+    const annex = scriptReturn(annexHtml, ["H", "ROWS"]);
+    return {
+      template: "Annexure_to_Inspection_Report.html",
+      header: annex.H,
+      rows: annex.ROWS,
+    };
+  })(),
+  ie_ctq: (() => {
+    const ctqHtml = fs.readFileSync(
+      path.join(root, "frontend", "report-templates", "Ingenious_CTQ_Inspection_Report.html"),
+      "utf8",
+    );
+    const ctq = scriptReturn(ctqHtml, ["H", "PAGES"]);
+    return {
+      template: "Ingenious_CTQ_Inspection_Report.html",
+      header: ctq.H,
+      pages: ctq.PAGES,
+    };
+  })(),
+  tld_mini_gse2: (() => {
+    const miniHtml = fs.readFileSync(
+      path.join(root, "frontend", "report-templates", "TLD_Mini_GSE_2_Inspection.html"),
+      "utf8",
+    );
+    const mini = scriptReturn(miniHtml, ["H", "ROWS"]);
+    return {
+      template: "TLD_Mini_GSE_2_Inspection.html",
+      header: mini.H,
+      rows: mini.ROWS,
+    };
+  })(),
 };
 
 const dest = path.join(root, "app", "html_formats.json");

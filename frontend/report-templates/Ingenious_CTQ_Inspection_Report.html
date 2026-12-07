@@ -1,0 +1,42 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Ingenious engineering Pvt Ltd - CTQ Inspection report</title><style>
+:root{--bg:#eef0f3;--paper:#fff;--ink:#111;--hd:#dbe7f3;--line:#1a5f9e;box-sizing:border-box}
+body{margin:0;background:var(--bg);font:12px/1.25 Arial,Helvetica,sans-serif;color:var(--ink)}
+.bar{padding:10px 16px;font-size:13px;display:flex;gap:10px;align-items:center;color:#ccc;background:#2a2d33}.bar button{padding:6px 12px;cursor:pointer}
+.sheet{background:var(--paper);color:var(--ink);margin:12px auto;padding:12px;max-width:980px;overflow-x:auto;border:1px solid #999}
+table{border-collapse:collapse;width:100%}td,th{border:1px solid #222;padding:3px 5px;vertical-align:middle}
+.c{text-align:center}.hd{background:var(--hd);font-weight:bold}.fill{color:#0a2a9c;font-family:"Comic Sans MS","Segoe Print",cursive;text-align:center}
+.brand{text-align:center;font-weight:bold;font-size:16px;color:var(--line)}.sub{text-align:center;font-weight:bold;font-size:14px}.doc{text-align:right;font-size:12px}
+.ft td{height:28px}
+@media print{body{background:#fff}.bar{display:none}.sheet{margin:0;border:0;max-width:none;padding:0;page-break-after:always}@page{size:A4;margin:8mm}}
+</style></head><body><div class="bar"><b>Ingenious engineering Pvt Ltd – CTQ Inspection report</b><span>Everything is editable</span><button onclick="window.print()">Print / Save PDF</button></div><div id="root" contenteditable="true" spellcheck="false"></div>
+<script>
+// ===== DATA: edit here =====
+const H={company:"Ingenious engineering Pvt Ltd",doc:"IEPL/F/CTQ/03",customer:"",drg:"",part:"",date:"",shift:"",inspected:"",approved:"",comments:""};
+const blank=(sl)=>({sl:String(sl),p:"",s:"",t:"",i:"",a:"",b:"",r:"",rmk:""});
+const PAGES=[
+  Array.from({length:21},(_,i)=>blank(i+1)),
+  Array.from({length:22},(_,i)=>blank(i+22)),
+  Array.from({length:30},(_,i)=>blank(i+44))
+];
+const E=(t,c="")=>`<td class="${c}" contenteditable>${t??""}</td>`;
+function build(){
+ const total=PAGES.length;
+ return PAGES.map((rows,k)=>{
+  let h=`<div class="sheet"><table>
+ <tr><td colspan="6" class="brand" contenteditable>${H.company}</td><td colspan="3" class="doc">Doc No: <span contenteditable>${H.doc}</span></td></tr>
+ <tr><td colspan="9" class="sub">CTQ Inspection report</td></tr>
+ <tr><td>Customer</td><td colspan="3" contenteditable>${H.customer||""}</td><td>Date</td><td colspan="4" class="fill" contenteditable>${H.date||""}</td></tr>
+ <tr><td>Drawing Number</td><td colspan="3" contenteditable>${H.drg||""}</td><td>Shift</td><td colspan="4" contenteditable>${H.shift||""}</td></tr>
+ <tr><td>Part Name</td><td colspan="8" contenteditable>${H.part||""}</td></tr>
+ <tr class="hd c"><td rowspan="2">Sl No</td><td rowspan="2">Characteristics</td><td colspan="2">Drawing Spec</td><td rowspan="2">Instrument</td><td rowspan="2">Job 1 Observed (mm)</td><td rowspan="2">Job 2 Observed (mm)</td><td rowspan="2">Result</td><td rowspan="2">Remarks</td></tr>
+ <tr class="hd c"><td>Value</td><td>Tol</td></tr>`;
+  rows.forEach(r=>{
+   h+=`<tr>${E(r.sl,"c")}${E(r.p)}${E(r.s,"c")}${E(r.t,"c")}${E(r.i,"c")}${E(r.a,"fill")}${E(r.b,"fill")}${E(r.r,"fill")}${E(r.rmk||"")}</tr>`;
+  });
+  return h+`<tr class="ft"><td colspan="4">Inspected by: <span contenteditable>${H.inspected||""}</span></td><td colspan="5">Approved by: <span contenteditable>${H.approved||""}</span></td></tr>
+ <tr><td colspan="9">Comments: <span contenteditable>${H.comments||""}</span></td></tr></table>
+ <div style="font-size:10px;margin-top:4px;text-align:right">${k+1} of ${total}</div></div>`;
+ }).join("");
+}
+document.getElementById("root").innerHTML=build();
+</script></body></html>

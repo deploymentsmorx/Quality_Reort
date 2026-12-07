@@ -74,8 +74,14 @@ def _render(job, rows: list[dict], excel: bool) -> bytes:
         ["Sample size", meta.get("sample_size") or "100% checked by vendor", "Note", spec.get("note") or ""],
     ]
     family = spec.get("family") or "incoming"
-    if family == "mechanical":
-        inst_col = ["Inst. ID No"] if spec.get("format") in {"tata", "pooja"} else []
+    if family == "annexure":
+        table_head = ["Sl. No.", "BOM Item No.", "Part No.", "Desription", "Part Serial No.", "IR No."]
+    elif family == "ctq":
+        table_head = ["Sl No", "Characteristics", "Value", "Tol", "Instrument", *labels, "Result", "Remarks"]
+    elif family == "tld_mini":
+        table_head = ["Item No.", "Description / Parameter", "Min", "Max", "Instrument Used", *labels, "Status", "Remarks"]
+    elif family == "mechanical":
+        inst_col = ["Inst. ID No"] if spec.get("format") in {"tata", "pooja", "ie"} else []
         table_head = ["Sr", "Parameters", "Specification", "Zone", "Tol.", "Instrument/ Jig/Fixture", *inst_col, *labels, "Remarks"]
     elif family == "tmx":
         table_head = ["Sl no", "Parameter Description", "Dim", "Tol", "Instrument Used", *labels, "Result", "Remarks"]
@@ -85,10 +91,41 @@ def _render(job, rows: list[dict], excel: bool) -> bytes:
     section = ""
     for row in ordered:
         area = _text(row, "work_area")
-        if area and area != section:
+        if area and area != section and family not in {"annexure", "ctq"}:
             section = area
             body.append([section] + [""] * (len(table_head) - 1))
-        if family == "mechanical":
+        if family == "annexure":
+            line = [
+                _text(row, "balloon_no"),
+                _text(row, "instrument_id"),
+                _text(row, "nominal"),
+                _text(row, "instrument"),
+                _text(row, "m1"),
+                _text(row, "m2"),
+            ]
+        elif family == "ctq":
+            line = [
+                _text(row, "balloon_no"),
+                _text(row, "characteristic"),
+                _text(row, "nominal"),
+                _text(row, "tol_text"),
+                _text(row, "instrument"),
+                *[_text(row, key) for key in keys],
+                _text(row, "sheet_result"),
+                _text(row, "ocr_note"),
+            ]
+        elif family == "tld_mini":
+            line = [
+                _text(row, "balloon_no"),
+                _text(row, "characteristic"),
+                _text(row, "unit"),
+                _text(row, "tol_text"),
+                _text(row, "instrument"),
+                *[_text(row, key) for key in keys],
+                _text(row, "sheet_result"),
+                _text(row, "ocr_note"),
+            ]
+        elif family == "mechanical":
             line = [
                 _text(row, "balloon_no"),
                 _text(row, "characteristic"),
@@ -97,7 +134,7 @@ def _render(job, rows: list[dict], excel: bool) -> bytes:
                 _text(row, "tol_text"),
                 _text(row, "instrument"),
             ]
-            if spec.get("format") in {"tata", "pooja"}:
+            if spec.get("format") in {"tata", "pooja", "ie"}:
                 line.append(_text(row, "instrument_id"))
             line.extend([_text(row, key) for key in keys])
             line.append(_text(row, "sheet_result"))
@@ -127,7 +164,13 @@ def _render(job, rows: list[dict], excel: bool) -> bytes:
         [f"Result: {meta.get('inspection_result') or ''}     ACCEPTED  /  REJECTED  /  ACCEPTED ON DEVIATION"],
         [f"Prepared By: {meta.get('prepared_by') or ''}", "", "", "", "", f"Approved By: {meta.get('approved_by') or ''}"],
     ]
-    portrait = family in {"incoming", "tmx"} and kind not in {"ie_master", "tata_mechanical", "pooja_mechanical"}
+    portrait = family in {"incoming", "tmx", "ctq", "annexure"} and kind not in {
+        "ie_master",
+        "tata_mechanical",
+        "pooja_mechanical",
+        "ie_mechanical",
+        "tld_mini_gse2",
+    }
     if excel:
         return _xlsx(report_title, company_line, form_line, header, table_head, body, footer, portrait=portrait)
     return _pdf(
@@ -144,7 +187,7 @@ def _render(job, rows: list[dict], excel: bool) -> bytes:
 
 
 def _page_size(kind: str, family: str):
-    if kind in {"ie_master", "tata_mechanical", "pooja_mechanical"}:
+    if kind in {"ie_master", "tata_mechanical", "pooja_mechanical", "ie_mechanical", "tld_mini_gse2"}:
         return landscape(A4)
     if family in {"incoming", "tmx"}:
         return A4
@@ -322,20 +365,23 @@ def _tata_sheet_header(meta: dict, spec: dict, page_no: int, total: int) -> list
     part = meta.get("part_number") or spec["part_number"]
     part_name = meta.get("part_name") or spec["part_name"]
     supplier = meta.get("supplier_name") or "INGENIOUS ENGINEERING PVT LTD"
-    report_no = meta.get("job_number") or "IE-R-02"
+    report_no = meta.get("doc_number") or meta.get("job_number") or "IE-R-02"
+    loc = meta.get("company_name") or "ECity/Vemagal"
     if page_no == 1:
         return [
-            ["Location :", "ECity/Vemagal", "Inspection Report No.:", report_no],
+            ["Location :", loc, "Inspection Report No.:", report_no],
             ["Supplier Name & Code:", supplier, "Date :", meta.get("report_date") or ""],
-            ["Part/Drg. No :", part, "Sheet No.:", f"{page_no:02d} OF {total:02d}"],
-            ["Description :", part_name, "Part Serial No.:", meta.get("serial_number") or ""],
-            ["PO No:", meta.get("po_number") or "", "Sample size:", meta.get("sample_size") or "1"],
-            ["Qty. Offered:", "1", "Lot size:", meta.get("lot_size") or ""],
-            ["Raw Material:", "S690QL", "Issue No.:", meta.get("revision") or "01"],
+            ["Part/Drg. No :", part, "Issue No.:", meta.get("revision") or "01"],
+            ["Description :", part_name, "Qty. Offered:", meta.get("mass") or "1"],
+            ["Raw Material:", meta.get("material") or "S690QL", "Lot size:", meta.get("lot_size") or "2"],
+            ["Finishing", meta.get("finish_treatment") or "", "Sample size:", meta.get("sample_size") or "1"],
+            ["Stage", meta.get("stage") or "Machining", "Sheet No.:", f"{page_no} OF {total}"],
+            ["PO No:", meta.get("po_number") or "5100069913", "Part Serial No.:", meta.get("serial_number") or ""],
+            ["Visual Inspection :", meta.get("visual_inspection") or "", "W.O/ Receipt No.:", meta.get("work_order") or "NA"],
         ]
     return [
-        ["Part/Drg. No", part, "Sheet", f"{page_no} of {total}"],
-        ["Description", part_name, "Inspection Report No.", report_no],
+        ["Part/Drg. No :", part, "Sheet", f"{page_no} of {total}"],
+        ["Description :", part_name, "Inspection Report No.", report_no],
     ]
 
 
@@ -399,23 +445,19 @@ def _render_tata(meta: dict, spec: dict, ordered: list[dict], keys: list[str], e
         title = spec["title"] if page_no == 1 else spec.get("title_continuation") or "INSPECTION REPORT - Additional Sheet"
         header = _tata_sheet_header(meta, spec, page_no, total)
         identity = [
-            [paragraph(brand, brand_style), "", "", ""],
             [paragraph(title, title_style), "", "", ""],
         ]
-        if page_no == 1 and form_line:
-            identity.append([paragraph(form_line, label), "", "", ""])
         for left_l, left_v, right_l, right_v in header:
             identity.append([paragraph(left_l, label), paragraph(left_v, value), paragraph(right_l, label), paragraph(right_v, value)])
         id_table = Table(identity, colWidths=[usable * 0.18, usable * 0.32, usable * 0.18, usable * 0.32])
-        banner_rows = 2 + (1 if page_no == 1 and form_line else 0)
-        spans = [("SPAN", (0, row), (-1, row)) for row in range(banner_rows)]
+        spans = [("SPAN", (0, 0), (-1, 0))]
         id_table.setStyle(
             TableStyle(
                 spans
                 + [
                     ("GRID", (0, 0), (-1, -1), 0.6, colors.black),
                     ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                    ("BACKGROUND", (0, 0), (-1, 1), colors.HexColor("#E8E8E8")),
+                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#E8E8E8")),
                     ("LEFTPADDING", (0, 0), (-1, -1), 4),
                     ("RIGHTPADDING", (0, 0), (-1, -1), 4),
                 ]

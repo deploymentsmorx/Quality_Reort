@@ -1,0 +1,59 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Ingenious Engineering - Inspection Report Mechanical</title><style>
+:root{--bg:#eef0f3;--paper:#fff;--ink:#111;--hd:#e8e8e8;box-sizing:border-box}
+body{margin:0;background:var(--bg);font:12px/1.25 Arial,Helvetica,sans-serif;color:var(--ink)}
+.bar{padding:10px 16px;font-size:13px;display:flex;gap:10px;align-items:center;color:#ccc;background:#2a2d33}.bar button{padding:6px 12px;cursor:pointer}
+.sheet{background:var(--paper);color:var(--ink);margin:12px auto;padding:12px;max-width:1100px;overflow-x:auto;border:1px solid #999}
+table{border-collapse:collapse;width:100%}td,th{border:1px solid #222;padding:3px 5px;vertical-align:middle}
+.c{text-align:center}.hd{background:var(--hd);font-weight:bold}.fill{color:#0a2a9c;font-family:"Comic Sans MS","Segoe Print",cursive;text-align:center}
+.ft td{height:34px}.ttl{text-align:center;font-weight:bold;font-size:16px;background:var(--hd)}
+@media print{body{background:#fff}.bar{display:none}.sheet{margin:0;border:0;max-width:none;padding:0;page-break-after:always}@page{size:A4 landscape;margin:6mm}}
+</style></head><body><div class="bar"><b>Ingenious Engineering – Inspection Report Mechanical</b><span>Everything is editable</span><button onclick="window.print()">Print / Save PDF</button></div><div id="root" contenteditable="true" spellcheck="false"></div>
+<script>
+// ===== DATA: edit here =====
+const H={loc:"ECity/Vemagal",supplier:"INGENIOUS ENGINEERING PVT LTD",drg:"",desc:"",raw:"",fin:"",dcr:"",qty:"01",lot:"",issue:"",sample:"",po:"",proj:"",heat:"",test:"",concession:"",irn:"",date:"",prev:"",mr:"",route:"",sheetTotal:"03",part:"10-01",visual:""};
+const blank=()=>({"sl":"","p":"","s":"","z":"","t":"","i":"","id":"","v":"","rmk":""});
+const SHEETS=[
+  {rows:Array.from({length:18},blank)},
+  {rows:Array.from({length:22},blank)},
+  {rows:Array.from({length:22},blank)}
+];
+const E=(t,c="")=>`<td class="${c}" contenteditable>${t??""}</td>`;
+function build(){
+ const total=SHEETS.length;
+ return SHEETS.map((s,k)=>{
+  const sheetNo=String(k+1).padStart(2,"0");
+  const cols=9;
+  let h=`<div class="sheet"><table>`;
+  if(k===0){
+   h+=`<tr><td class="ttl" colspan="${cols}">INSPECTION REPORT - Mechanical</td></tr>`;
+   h+=`<tr><td>Location:</td><td colspan="2" contenteditable>${H.loc}</td><td>Qty. Offered</td><td contenteditable>${H.qty}</td><td>Lot size</td><td contenteditable>${H.lot}</td><td>Sample size</td><td contenteditable>${H.sample}</td></tr>
+ <tr><td>Supplier Name &amp; Code</td><td colspan="2" contenteditable>${H.supplier}</td><td>Issue No.</td><td contenteditable>${H.issue}</td><td>Project No.</td><td contenteditable>${H.proj}</td><td>Inspection Report No.</td><td class="fill" contenteditable>${H.irn}</td></tr>
+ <tr><td>Part/Drg. No</td><td colspan="2" contenteditable>${H.drg}</td><td>PO No</td><td contenteditable>${H.po}</td><td>Previous FAI No &amp; Date</td><td contenteditable>${H.prev}</td><td>Date</td><td class="fill" contenteditable>${H.date}</td></tr>
+ <tr><td>Description</td><td colspan="2" contenteditable>${H.desc}</td><td>Heat No.</td><td contenteditable>${H.heat}</td><td>MR/Receipt No.</td><td contenteditable>${H.mr}</td><td>Route Card No</td><td contenteditable>${H.route}</td></tr>
+ <tr><td>Raw Material</td><td colspan="2" contenteditable>${H.raw}</td><td>Test Report No</td><td contenteditable>${H.test}</td><td>Sheet No.</td><td contenteditable>${sheetNo} Of ${String(total).padStart(2,"0")}</td><td>Part Serial No.</td><td class="fill" contenteditable>${H.part}</td></tr>
+ <tr><td>Finishing</td><td colspan="2" contenteditable>${H.fin}</td><td>Concession No</td><td contenteditable>${H.concession}</td><td colspan="2"></td><td colspan="2"></td></tr>
+ <tr><td>DCR No</td><td colspan="8" contenteditable>${H.dcr}</td></tr>`;
+  }else{
+   h+=`<tr><td class="ttl" colspan="${cols}">INSPECTION REPORT - Additional Sheet</td></tr>`;
+   h+=`<tr><td>Part/Drg. No :</td><td colspan="2" contenteditable>${H.drg}</td><td>Description :</td><td colspan="3" contenteditable>${H.desc}</td><td>Inspection Report No.</td><td class="fill" contenteditable>${H.irn}</td></tr>
+ <tr><td colspan="6"></td><td>Sheet</td><td colspan="2" contenteditable>${sheetNo} Of ${String(total).padStart(2,"0")}</td></tr>`;
+  }
+  h+=`<tr class="hd c"><td rowspan="2">SR./CH. NO.</td><td rowspan="2">Parameters</td><td rowspan="2">Specification</td><td rowspan="2">Zone</td><td rowspan="2">Tol.</td><td rowspan="2">Instrument/Jig/Fixture</td><td rowspan="2">Inst. ID No</td><td colspan="2">Part Sl. No. &amp; Actual Dimensions</td></tr>
+ <tr class="hd c"><td>${H.part}</td><td>Remarks</td></tr>`;
+  s.rows.forEach(r=>{
+   h+=`<tr>${E(r.sl,"c")}${E(r.p,"c")}${E(r.s,"c")}${E(r.z,"c")}${E(r.t,"c")}${E(r.i,"c")}${E(r.id,"c")}${E(r.v,"fill")}${E(r.rmk||"")}</tr>`;
+  });
+  if(k===0){
+   h+=`<tr><td colspan="${cols}" contenteditable>Visual Inspection: ${H.visual||""}</td></tr>
+ <tr><td colspan="3" contenteditable>Inspected Quantity: ${H.qty||"01"} No.</td><td colspan="3" contenteditable>Accepted:</td><td colspan="3" contenteditable>Rejected:</td></tr>
+ <tr><td colspan="${cols}" contenteditable>Remarks:</td></tr>
+ <tr><td colspan="${cols}" style="font-size:11px">Note: Please capture all Notes from the drawing.</td></tr>`;
+  }else{
+   h+=`<tr><td colspan="${cols}" contenteditable>Remarks:</td></tr>`;
+  }
+  return h+`<tr class="ft"><td colspan="3">Inspected By: (Signature &amp; Date):</td><td colspan="3">Witnessed/Approved By: (Signature &amp; Date):</td><td colspan="3">Customer (If Applicable): (Signature &amp; Date):</td></tr></table>
+ <div style="font-size:10px;margin-top:4px;display:flex;justify-content:space-between"><span>HQA-TMP12-v3.1</span><span>Internal use only</span><span>${k+1} of ${total}</span></div></div>`;
+ }).join("");
+}
+document.getElementById("root").innerHTML=build();
+</script></body></html>
