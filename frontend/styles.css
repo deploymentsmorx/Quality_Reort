@@ -165,6 +165,53 @@ aside {
 .format-side option { font-weight: 400; white-space: normal; }
 #sidebarUploadBtn { width: 100%; margin-bottom: 0.65rem; }
 #work.no-ctq-header #jobForm { display: none; }
+.format-preview {
+  margin: 0.55rem 0 0.75rem;
+  border: 1px solid var(--line);
+  background: #dfe3e8;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.format-preview-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  align-items: center;
+  padding: 0.45rem 0.65rem;
+  background: #2a2d33;
+  color: #eee;
+  font-size: 0.92rem;
+}
+.format-preview-bar .hint { color: #b7bec8; font-size: 0.82rem; }
+.format-preview-bar .spacer { flex: 1; }
+.format-preview-bar button { padding: 0.35rem 0.7rem; }
+#formatPreview {
+  display: block;
+  width: 100%;
+  min-height: 72vh;
+  border: 0;
+  background: #eef0f3;
+}
+.readings-editor {
+  margin-top: 0.75rem;
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 4px;
+  padding: 0.35rem 0.55rem 0.55rem;
+}
+.readings-editor summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 0.35rem 0;
+  color: var(--muted);
+}
+#work.html-format-mode .toolbar:first-of-type,
+#work.html-format-mode .legend { display: none; }
+#work:not(.html-format-mode) #formatPreviewWrap { display: none; }
+#work:not(.html-format-mode) #readingsEditor { border: 0; padding: 0; }
+#work:not(.html-format-mode) #readingsEditor > summary { display: none; }
+#work:not(.html-format-mode) #readingsEditor[open],
+#work:not(.html-format-mode) #readingsEditor { display: block; }
 aside input[type="search"] {
   width: 100%;
   border: 1px solid var(--line);

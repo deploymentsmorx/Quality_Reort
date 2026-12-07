@@ -30,6 +30,7 @@ const state = {
   downloadExport: null,
   formatSpec: null,
   pendingUpload: null,
+  previewUrl: null,
 };
 
 class ApiError extends Error {
@@ -439,10 +440,17 @@ async function refreshFormatSpec() {
 function applyFormatChrome() {
   const incoming = isIncoming();
   const named = isNamedFormat();
+  const htmlMode = usesHtmlTemplate();
   const hasJob = Boolean(state.job);
   const pdfBtn = pdfExportBtn();
-  if (pdfBtn) pdfBtn.hidden = !hasJob;
-  $("work")?.classList.toggle("no-ctq-header", named);
+  if (pdfBtn) {
+    pdfBtn.hidden = !hasJob;
+    pdfBtn.textContent = htmlMode ? "Open filled format" : "Download PDF";
+  }
+  $("work")?.classList.toggle("no-ctq-header", named || htmlMode);
+  $("work")?.classList.toggle("html-format-mode", htmlMode && hasJob);
+  const editor = $("readingsEditor");
+  if (editor) editor.open = !htmlMode;
   const family = state.formatSpec?.family || (incoming ? "incoming" : "");
   $("incomingHead").hidden = !incoming;
   $("reportFormat").value = state.job?.report_format || "";
@@ -455,7 +463,7 @@ function applyFormatChrome() {
   const tldMini = state.job?.report_format === "tld_mini_gse2" || family === "tld_mini";
   if (fixed) {
     if (tata) {
-      fixed.textContent = state.formatSpec?.company || "TATA ADVANCED SYSTEMS";
+      fixed.textContent = "INSPECTION REPORT - Mechanical";
     } else if (pooja) {
       fixed.textContent = state.formatSpec?.company || "POOJA ENGINEERING WORKS";
     } else if (ieMech) {
@@ -477,8 +485,7 @@ function applyFormatChrome() {
     }
   }
   const labels = state.formatSpec?.observation_labels || [];
-  const serialHead = (tata || ieMech) && state.job?.serial_number ? state.job.serial_number : null;
-  const obsHeads = serialHead ? [serialHead] : labels;
+  // Keep all sample columns from the format — do not collapse to one serial label.
   let heads;
   if (annexure) {
     heads = ["Sl. No.", "BOM Item No.", "Part No.", "Desription", "Part Serial No.", "IR No.", ""];
@@ -489,7 +496,7 @@ function applyFormatChrome() {
   } else if (family === "tmx") {
     heads = ["Sl no", "Parameter Description", "Dim", "Tol", "Instrument Used", ...labels, ""];
   } else if (tata || pooja || ieMech) {
-    heads = ["Sr", "Parameters", "Specification", "Zone", "Tol.", "Instrument", "Inst. ID", ...obsHeads, ""];
+    heads = ["Sr", "Parameters", "Specification", "Zone", "Tol.", "Instrument", "Inst. ID", ...labels, ""];
   } else if (family === "mechanical") {
     heads = ["Sr", "Parameters", "Specification", "Zone", "Tol.", "Instrument", ...labels, ""];
   } else if (named && labels.length) {
@@ -504,6 +511,51 @@ function applyFormatChrome() {
     cell.textContent = text;
     row.append(cell);
   });
+  refreshFormatPreview().catch((error) => toast(error.message));
+}
+
+function clearFormatPreview() {
+  const wrap = $("formatPreviewWrap");
+  const frame = $("formatPreview");
+  if (wrap) wrap.hidden = true;
+  if (frame) frame.src = "about:blank";
+  if (state.previewUrl) {
+    URL.revokeObjectURL(state.previewUrl);
+    state.previewUrl = null;
+  }
+  $("work")?.classList.remove("html-format-mode");
+}
+
+async function refreshFormatPreview() {
+  const wrap = $("formatPreviewWrap");
+  const frame = $("formatPreview");
+  if (!wrap || !frame) return;
+  if (!state.job?.id || !usesHtmlTemplate()) {
+    clearFormatPreview();
+    return;
+  }
+  wrap.hidden = false;
+  $("work")?.classList.add("html-format-mode");
+  const title = $("reportFormat").selectedOptions[0]?.textContent || state.formatSpec?.name || "Filled report";
+  if ($("formatPreviewTitle")) $("formatPreviewTitle").textContent = title;
+  const params = exportDownloadParams();
+  const response = await fetch(`/api/jobs/${state.job.id}/incoming.html?${params.toString()}`, {
+    credentials: "include",
+  });
+  if (!response.ok) {
+    let message = response.statusText;
+    try {
+      const body = await response.json();
+      message = typeof body.detail === "string" ? body.detail : body.detail?.message || message;
+    } catch (_error) {
+      /* keep status */
+    }
+    throw new Error(message || "Could not build filled format.");
+  }
+  const blob = await response.blob();
+  if (state.previewUrl) URL.revokeObjectURL(state.previewUrl);
+  state.previewUrl = URL.createObjectURL(blob);
+  frame.src = state.previewUrl;
 }
 
 function showWork(hasJob) {
@@ -571,6 +623,7 @@ async function openJob(id) {
   applyFormatChrome();
   refreshFilters();
   await loadJobs();
+  if (usesHtmlTemplate()) await refreshFormatPreview();
 }
 
 function fillLists() {
@@ -608,6 +661,7 @@ async function saveReport() {
   fillJobForm();
   refreshFilters();
   await loadJobs();
+  if (usesHtmlTemplate()) await refreshFormatPreview();
   toast("Report data saved.");
 }
 
@@ -1122,8 +1176,25 @@ function wire() {
   pdfExportBtn()?.addEventListener("click", () => {
     const named = isNamedFormat();
     const label = $("reportFormat").selectedOptions[0]?.textContent || "report";
+    if (usesHtmlTemplate()) {
+      // Open the exact filled HTML format (Print → Save as PDF).
+      download("incoming.html", `${label}.html`).catch((error) => toast(error.message));
+      return;
+    }
     const name = named ? `${label}.pdf` : "report.pdf";
     download(named ? "incoming.pdf" : "blank.pdf", name).catch((error) => toast(error.message));
+  });
+  $("formatPreviewRefresh")?.addEventListener("click", () => {
+    refreshFormatPreview().catch((error) => toast(error.message));
+  });
+  $("formatPreviewPrint")?.addEventListener("click", () => {
+    const frame = $("formatPreview");
+    try {
+      frame?.contentWindow?.focus();
+      frame?.contentWindow?.print();
+    } catch (_error) {
+      download("incoming.html", "report.html").catch((error) => toast(error.message));
+    }
   });
   $("xlsxBtn").addEventListener("click", () => {
     const named = isNamedFormat();
@@ -1215,8 +1286,13 @@ function wire() {
     await api(`/api/jobs/${state.job.id}`, { method: "DELETE" });
     state.job = null;
     state.rows = [];
+    state.formatSpec = null;
+    state.dirty = false;
+    clearFormatPreview();
+    $("reportFormat").value = "";
     showWork(false);
     await loadJobs();
+    toast("Job deleted. Choose a format again to start fresh.");
   });
   $("jobForm").addEventListener("input", () => {
     state.dirty = true;
