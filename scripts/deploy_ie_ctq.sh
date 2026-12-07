@@ -69,7 +69,10 @@ docker exec ie-ctq sh -c '
   echo -n "index cache: "; grep -o "app.js?v=[0-9]*" /srv/frontend/index.html
   echo -n "mismatch dialog: "; grep -c formatMismatchDialog /srv/frontend/index.html
   echo -n "mismatch JS: "; grep -c openFormatMismatch /srv/frontend/app.js
-  echo -n "tata title: "; grep -c "INSPECTION REPORT - Mechanical" /srv/frontend/report-templates/Tata_Advanced_Systems_Inspection_R1.html
+  echo -n "versions UI: "; grep -c versionAside /srv/frontend/index.html
+  echo -n "tata blankRow: "; grep -c blankRow /srv/frontend/report-templates/Tata_Advanced_Systems_Inspection_R1.html
+  echo -n "tata sample part: "; grep -c 109300009275 /srv/frontend/report-templates/Tata_Advanced_Systems_Inspection_R1.html || true
+  echo -n "pack empty drg: "; python -c "import json; h=json.load(open(\"/srv/app/html_formats.json\"))[\"tata_mechanical\"][\"header\"]; print(repr(h.get(\"drg\")), repr(h.get(\"supplier\")))"
   echo -n "templates: "; ls /srv/frontend/report-templates | wc -l
   echo -n "formats: "; python -c "from app.incoming_formats import FORMATS; print(sorted(FORMATS))"
 '
