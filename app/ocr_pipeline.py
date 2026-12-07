@@ -379,12 +379,18 @@ def _incoming_prompt(spec: dict, kind: str, family: str, measure_keys: list[str]
     page_line = f" This photo is page {page_no} of the report." if page_no else ""
     return (
         f"This is a photographed {title}.{page_line} It may be rotated. "
-        "Read every handwritten or stamped value. Do not skip a filled cell. "
-        "Printed specification and tolerance stay as printed. Copy only the pen. "
-        "Return ONLY JSON with keys: part_number, part_name, rev_no, po_no, grn_no, supplier_name, "
-        "customer_name, report_date, serial_number, sample_size, lot_size, result, prepared_by, approved_by, rows. "
+        "This upload replaces the previous report of the same format — read the HEADER from THIS sheet. "
+        "Header fields may be printed (computerized) or handwritten; copy whatever appears on this page. "
+        "Do not keep values from memory of another sheet. "
+        "For the dimension table: keep printed Parameter/Specification/Tol/Instrument as printed; "
+        "copy only pen/typed Actual Dimension and Remarks cells. "
+        "Return ONLY JSON with keys: part_number, part_name, rev_no, issue_no, po_no, grn_no, supplier_name, "
+        "customer_name, location, report_date, serial_number, sample_size, lot_size, qty_offered, "
+        "inspection_report_no, previous_fai, project_no, work_order, heat_no, raw_material, finishing, "
+        "test_reports, stage, visual_inspection, result, prepared_by, approved_by, rows. "
         "report_date is the DATE in the report header (often top-right), exactly as written — DD/MM/YYYY; "
         "include time after the date only if pen shows time (e.g. 23/11/2026 14:30). "
+        "inspection_report_no is the Inspection Report No. (e.g. IE-R-02), not the form code HQA-TMP12. "
         "rows is a list. Each row has code (the printed Sl / SR: A, B, 1, 2, RM…), "
         f"observations (exactly {len(measure_keys)} strings, left to right across {_observation_hint(family, kind)}, empty string if blank), "
         "and remark. Copy pen digits exactly, including decimals, OK, and a hyphen. "
@@ -668,18 +674,37 @@ def read_incoming(payload: bytes, filename: str, kind: str) -> dict:
 
     filled = _merge_incoming(base, by_code, ordered, measure_keys)
     parsed = parsed_meta
+    part_number = _clean_cell(parsed.get("part_number")) or spec["part_number"]
+    part_name = _clean_cell(parsed.get("part_name")) or spec["part_name"]
+    irn = _clean_cell(parsed.get("inspection_report_no") or parsed.get("doc_number"))
+    if irn.upper().startswith("HQA-TMP"):
+        irn = ""
     meta = {
-        "part_number": spec["part_number"],
-        "part_name": spec["part_name"],
+        # Prefer THIS sheet's header (printed or pen). Fall back to template only if blank.
+        "part_number": part_number,
+        "part_name": part_name,
+        "drawing_number": part_number,
         "lot_size": _clean_cell(parsed.get("lot_size") or parsed.get("lot_no")),
-        "revision": _clean_cell(parsed.get("rev_no")),
+        "revision": _clean_cell(parsed.get("issue_no") or parsed.get("rev_no")),
         "customer": _clean_cell(parsed.get("customer_name")) or spec.get("customer") or "",
         "supplier_name": _clean_cell(parsed.get("supplier_name")),
+        "company_name": _clean_cell(parsed.get("location")),
         "report_date": resolve_report_date(_clean_cell(parsed.get("report_date")), fill_missing=True),
         "serial_number": _clean_cell(parsed.get("serial_number")),
         "po_number": _clean_cell(parsed.get("po_no")),
-        "grn_number": _clean_cell(parsed.get("grn_no")),
+        "grn_number": _clean_cell(parsed.get("grn_no") or parsed.get("route_card_no")),
         "sample_size": _clean_cell(parsed.get("sample_size")),
+        "mass": _clean_cell(parsed.get("qty_offered") or parsed.get("mass")),
+        "doc_number": irn,
+        "material": _clean_cell(parsed.get("raw_material") or parsed.get("material")),
+        "finish_treatment": _clean_cell(parsed.get("finishing") or parsed.get("finish_treatment")),
+        "work_order": _clean_cell(parsed.get("work_order")),
+        "heat_no": _clean_cell(parsed.get("heat_no")),
+        "project_no": _clean_cell(parsed.get("project_no")),
+        "stage": _clean_cell(parsed.get("stage")),
+        "test_reports": _clean_cell(parsed.get("test_reports")),
+        "previous_fai": _clean_cell(parsed.get("previous_fai")),
+        "visual_inspection": _clean_cell(parsed.get("visual_inspection")),
         "inspection_result": _clean_cell(parsed.get("result")),
         "prepared_by": _clean_cell(parsed.get("prepared_by")),
         "approved_by": _clean_cell(parsed.get("approved_by")),

@@ -17,6 +17,8 @@ for f in \
   app/mechanical_formats.py \
   app/incoming_export.py \
   app/incoming_formats.py \
+  app/models.py \
+  app/schemas.py \
   frontend/app.js \
   frontend/index.html \
   frontend/styles.css \

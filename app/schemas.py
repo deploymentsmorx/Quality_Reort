@@ -36,6 +36,12 @@ class JobIn(BaseModel):
     inspection_result: str = ""
     prepared_by: str = ""
     approved_by: str = ""
+    heat_no: str = ""
+    project_no: str = ""
+    stage: str = ""
+    test_reports: str = ""
+    previous_fai: str = ""
+    visual_inspection: str = ""
 
     @field_validator(
         "job_number",
@@ -63,6 +69,12 @@ class JobIn(BaseModel):
         "inspection_result",
         "prepared_by",
         "approved_by",
+        "heat_no",
+        "project_no",
+        "stage",
+        "test_reports",
+        "previous_fai",
+        "visual_inspection",
         mode="before",
     )
     @classmethod

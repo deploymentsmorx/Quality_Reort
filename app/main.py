@@ -66,6 +66,12 @@ def ensure_job_columns() -> None:
         "inspection_result": "VARCHAR(80) DEFAULT ''",
         "prepared_by": "VARCHAR(120) DEFAULT ''",
         "approved_by": "VARCHAR(120) DEFAULT ''",
+        "heat_no": "VARCHAR(120) DEFAULT ''",
+        "project_no": "VARCHAR(80) DEFAULT ''",
+        "stage": "VARCHAR(80) DEFAULT ''",
+        "test_reports": "VARCHAR(160) DEFAULT ''",
+        "previous_fai": "VARCHAR(80) DEFAULT ''",
+        "visual_inspection": "VARCHAR(240) DEFAULT ''",
         "client_id": "INTEGER",
     }
     with engine.begin() as connection:
@@ -727,6 +733,12 @@ def job_dict(job: Job) -> dict:
         "inspection_result": job.inspection_result,
         "prepared_by": job.prepared_by,
         "approved_by": job.approved_by,
+        "heat_no": getattr(job, "heat_no", "") or "",
+        "project_no": getattr(job, "project_no", "") or "",
+        "stage": getattr(job, "stage", "") or "",
+        "test_reports": getattr(job, "test_reports", "") or "",
+        "previous_fai": getattr(job, "previous_fai", "") or "",
+        "visual_inspection": getattr(job, "visual_inspection", "") or "",
         "updated_at": job.updated_at.isoformat() if job.updated_at else None,
     }
 
@@ -1000,22 +1012,52 @@ def _run_incoming_upload(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     from app.ocr_pipeline import normalize_report_date, resolve_report_date
 
-    for field, value in read["meta"].items():
-        if not value:
+    # New upload in same format replaces prior header + readings from THIS sheet.
+    header_fields = {
+        "part_number",
+        "part_name",
+        "drawing_number",
+        "revision",
+        "customer",
+        "supplier_name",
+        "company_name",
+        "report_date",
+        "serial_number",
+        "po_number",
+        "grn_number",
+        "sample_size",
+        "lot_size",
+        "mass",
+        "doc_number",
+        "material",
+        "finish_treatment",
+        "work_order",
+        "heat_no",
+        "project_no",
+        "stage",
+        "test_reports",
+        "previous_fai",
+        "visual_inspection",
+        "inspection_result",
+        "prepared_by",
+        "approved_by",
+    }
+    for field in header_fields:
+        if field not in read["meta"]:
             continue
+        value = read["meta"].get(field)
         if field == "report_date":
-            setattr(job, field, normalize_report_date(str(value)) or str(value))
-        else:
-            setattr(job, field, value)
+            job.report_date = normalize_report_date(str(value or "")) or str(value or "")
+            continue
+        if hasattr(job, field):
+            setattr(job, field, str(value or "").strip())
     if not str(job.report_date or "").strip():
         job.report_date = resolve_report_date("", fill_missing=True)
     job.report_format = format_id
     spec = FORMATS[format_id]
     job.part_number = job.part_number or spec["part_number"]
     job.part_name = job.part_name or spec["part_name"]
-    job.customer = job.customer or spec.get("customer") or ""
-    job.company_name = job.company_name or spec.get("company") or ""
-    job.drawing_number = job.drawing_number or spec["part_number"]
+    job.drawing_number = job.drawing_number or job.part_number or spec["part_number"]
     _replace_rows(session, job, read["rows"])
     summary = {
         "matched": len(read["rows"]),
@@ -1338,8 +1380,15 @@ def _apply_job(job: Job, body: JobIn) -> None:
         "inspection_result",
         "prepared_by",
         "approved_by",
+        "heat_no",
+        "project_no",
+        "stage",
+        "test_reports",
+        "previous_fai",
+        "visual_inspection",
     ):
-        setattr(job, field, getattr(body, field))
+        if hasattr(body, field):
+            setattr(job, field, getattr(body, field))
 
 
 def _write_job(session: Session, job: Job, body: SaveIn) -> None:

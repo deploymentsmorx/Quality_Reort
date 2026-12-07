@@ -42,6 +42,18 @@ def _job(job) -> dict:
         "finish_treatment": getattr(job, "finish_treatment", "") or "",
         "mass": getattr(job, "mass", "") or "",
         "work_order": getattr(job, "work_order", "") or "",
+        "heat_no": getattr(job, "heat_no", "") or "",
+        "project_no": getattr(job, "project_no", "") or "",
+        "stage": getattr(job, "stage", "") or "",
+        "test_reports": getattr(job, "test_reports", "") or "",
+        "previous_fai": getattr(job, "previous_fai", "") or "",
+        "visual_inspection": getattr(job, "visual_inspection", "") or "",
+        "lot_size": getattr(job, "lot_size", "") or "",
+        "sample_size": getattr(job, "sample_size", "") or "",
+        "po_number": getattr(job, "po_number", "") or "",
+        "grn_number": getattr(job, "grn_number", "") or "",
+        "supplier_name": getattr(job, "supplier_name", "") or "",
+        "serial_number": getattr(job, "serial_number", "") or "",
     }
 
 
@@ -219,8 +231,11 @@ def _fill_tata(pack: dict, job: dict, rows: list[dict]) -> dict:
     import copy
 
     header = copy.deepcopy(pack["header"])
-    # Location stays as on Word (ECity/Vemagal); do not overwrite with company brand.
-    header["loc"] = header.get("loc") or "ECity/Vemagal"
+    # Prefer values from the latest uploaded sheet (job), else template defaults.
+    loc = str(job.get("company_name") or "").strip()
+    if not loc or loc.upper().startswith("TATA"):
+        loc = header.get("loc") or "ECity/Vemagal"
+    header["loc"] = loc
     header["supplier"] = job.get("supplier_name") or header.get("supplier") or "INGENIOUS ENGINEERING PVT LTD"
     header["drg"] = job.get("part_number") or header.get("drg") or ""
     header["desc"] = job.get("part_name") or header.get("desc") or ""
@@ -230,7 +245,6 @@ def _fill_tata(pack: dict, job: dict, rows: list[dict]) -> dict:
     header["lot"] = job.get("lot_size") or header.get("lot") or ""
     header["sample"] = job.get("sample_size") or header.get("sample") or ""
     header["po"] = job.get("po_number") or header.get("po") or ""
-    # Do not put form code (HQA-TMP12…) into Inspection Report No.
     doc = str(job.get("doc_number") or "").strip()
     if doc and not doc.upper().startswith("HQA-TMP"):
         header["irn"] = doc
@@ -241,7 +255,12 @@ def _fill_tata(pack: dict, job: dict, rows: list[dict]) -> dict:
     header["part"] = job.get("serial_number") or header.get("part") or ""
     header["issue"] = job.get("revision") or header.get("issue") or ""
     header["route"] = job.get("grn_number") or header.get("route") or ""
-    header["visual"] = header.get("visual") or ""
+    header["heat"] = job.get("heat_no") or header.get("heat") or ""
+    header["proj"] = job.get("project_no") or header.get("proj") or ""
+    header["stage"] = job.get("stage") or header.get("stage") or ""
+    header["test"] = job.get("test_reports") or header.get("test") or ""
+    header["prev"] = job.get("previous_fai") or header.get("prev") or ""
+    header["visual"] = job.get("visual_inspection") or header.get("visual") or ""
 
     sheets = copy.deepcopy(pack["sheets"])
     for sheet in sheets:
