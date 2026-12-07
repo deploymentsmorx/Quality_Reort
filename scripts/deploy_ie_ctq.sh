@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Deploy Quality_Reort main into live ie-ctq (docker cp only — no rebuild / no DB wipe).
+set -euo pipefail
+
+BASE="https://raw.githubusercontent.com/deploymentsmorx/Quality_Reort/main"
+TMP="/tmp/ie_ctq_deploy_$$"
+mkdir -p "$TMP/app" "$TMP/frontend/report-templates" "$TMP/scripts"
+
+echo "== downloading from GitHub main =="
+for f in \
+  app/main.py \
+  app/ocr_pipeline.py \
+  app/html_report.py \
+  app/html_formats.json \
+  app/html_format_loader.py \
+  app/format_menu.py \
+  app/mechanical_formats.py \
+  app/incoming_export.py \
+  app/incoming_formats.py \
+  frontend/app.js \
+  frontend/index.html \
+  frontend/styles.css \
+  scripts/render_filled_report.mjs \
+  scripts/build_html_formats.mjs
+do
+  echo "  $f"
+  curl -fsSL "$BASE/$f" -o "$TMP/$f"
+done
+
+for f in \
+  Tata_Advanced_Systems_Inspection_R1.html \
+  Annexure_to_Inspection_Report.html \
+  Ingenious_CTQ_Inspection_Report.html \
+  Ingenious_Engineering_Inspection_Mechanical.html \
+  TLD_Mini_GSE_2_Inspection.html \
+  Pooja_Engineering_Works_Inspection_R1.html
+do
+  echo "  frontend/report-templates/$f"
+  curl -fsSL "$BASE/frontend/report-templates/$f" -o "$TMP/frontend/report-templates/$f" || echo "  (skip missing $f)"
+done
+
+echo "== copying into ie-ctq:/srv =="
+docker exec ie-ctq mkdir -p /srv/app /srv/frontend/report-templates /srv/scripts
+docker cp "$TMP/app/." ie-ctq:/srv/app/
+docker cp "$TMP/frontend/app.js" ie-ctq:/srv/frontend/app.js
+docker cp "$TMP/frontend/index.html" ie-ctq:/srv/frontend/index.html
+docker cp "$TMP/frontend/styles.css" ie-ctq:/srv/frontend/styles.css
+docker cp "$TMP/frontend/report-templates/." ie-ctq:/srv/frontend/report-templates/
+docker cp "$TMP/scripts/." ie-ctq:/srv/scripts/
+
+echo "== restart ie-ctq =="
+docker restart ie-ctq
+sleep 4
+
+echo "== verify inside container =="
+docker exec ie-ctq sh -c '
+  set -e
+  echo -n "index cache: "; grep -o "app.js?v=[0-9]*" /srv/frontend/index.html
+  echo -n "mismatch dialog: "; grep -c formatMismatchDialog /srv/frontend/index.html
+  echo -n "mismatch JS: "; grep -c openFormatMismatch /srv/frontend/app.js
+  echo -n "tata title: "; grep -c "INSPECTION REPORT - Mechanical" /srv/frontend/report-templates/Tata_Advanced_Systems_Inspection_R1.html
+  echo -n "templates: "; ls /srv/frontend/report-templates | wc -l
+  echo -n "formats: "; python -c "from app.incoming_formats import FORMATS; print(sorted(FORMATS))"
+'
+
+echo "== HTTP check =="
+code=$(curl -s -o /tmp/ie_index.html -w "%{http_code}" "http://127.0.0.1:48080/?_=$(date +%s)")
+echo "HTTP $code"
+grep -o "app.js?v=[0-9]*" /tmp/ie_index.html || true
+grep -c formatMismatchDialog /tmp/ie_index.html || true
+
+rm -rf "$TMP"
+echo "DONE. On tablet/browser tap Reload latest version (or hard refresh)."
