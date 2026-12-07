@@ -47,10 +47,9 @@ def _pack() -> dict:
 
 
 def _metso_obs_groups(part: str, n: int) -> list[tuple[str, int]]:
-    groups: list[tuple[str, int]] = [("Vendor", n)]
-    if part == "520-004-110":
-        groups.append(("Metso", n))
-    return groups
+    """Same column count as sagar_report Metso masters (five observation columns)."""
+    _ = part, n  # n in sample JSON is lot/serial count, not table width
+    return [("Observation", 5)]
 
 
 def _metso_rows(record: dict) -> list[dict]:

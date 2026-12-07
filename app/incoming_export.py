@@ -127,22 +127,53 @@ def _render(job, rows: list[dict], excel: bool) -> bytes:
         [f"Result: {meta.get('inspection_result') or ''}     ACCEPTED  /  REJECTED  /  ACCEPTED ON DEVIATION"],
         [f"Prepared By: {meta.get('prepared_by') or ''}", "", "", "", "", f"Approved By: {meta.get('approved_by') or ''}"],
     ]
+    portrait = family in {"incoming", "tmx"} and kind != "ie_master"
     if excel:
-        return _xlsx(report_title, company_line, form_line, header, table_head, body, footer)
-    return _pdf(report_title, company_line, form_line, header, table_head, body, footer)
+        return _xlsx(report_title, company_line, form_line, header, table_head, body, footer, portrait=portrait)
+    return _pdf(
+        report_title,
+        company_line,
+        form_line,
+        header,
+        table_head,
+        body,
+        footer,
+        kind=kind,
+        family=family,
+    )
 
 
-def _pdf(report_title: str, company: str, form_line: str, header: list, table_head: list, body: list, footer: list) -> bytes:
-    """Same boxed report as the Quality sheet, with the printed format and the uploaded pen values."""
+def _page_size(kind: str, family: str):
+    if kind == "ie_master":
+        return landscape(A4)
+    if family in {"incoming", "tmx"}:
+        return A4
+    return landscape(A4)
+
+
+def _pdf(
+    report_title: str,
+    company: str,
+    form_line: str,
+    header: list,
+    table_head: list,
+    body: list,
+    footer: list,
+    *,
+    kind: str = "",
+    family: str = "",
+) -> bytes:
+    """Dynamic table PDF: all rows, extra pages when the table is long."""
     buffer = io.BytesIO()
-    doc = SimpleDocTemplate(buffer, pagesize=landscape(A4), leftMargin=18, rightMargin=18, topMargin=16, bottomMargin=16)
+    page_size = _page_size(kind, family)
+    doc = SimpleDocTemplate(buffer, pagesize=page_size, leftMargin=18, rightMargin=18, topMargin=16, bottomMargin=16)
     label = ParagraphStyle("lab", fontName="Helvetica", fontSize=8, leading=10)
     value = ParagraphStyle("val", fontName="Helvetica-Bold", fontSize=8, leading=10, alignment=1)
     head = ParagraphStyle("hd", fontName="Helvetica-Bold", fontSize=7, leading=9, textColor=colors.white)
     cell = ParagraphStyle("cl", fontName="Helvetica", fontSize=7, leading=9)
     company_style = ParagraphStyle("co", fontName="Helvetica-Bold", fontSize=11, leading=13, alignment=1)
     title_style = ParagraphStyle("rt", fontName="Helvetica-Bold", fontSize=14, leading=16, alignment=1)
-    usable = landscape(A4)[0] - 36
+    usable = page_size[0] - 36
 
     def paragraph(text, style):
         return Paragraph((str(text or "").replace("&", "&amp;").replace("<", "&lt;")) or "&nbsp;", style)
@@ -206,11 +237,21 @@ def _pdf(report_title: str, company: str, form_line: str, header: list, table_he
     return buffer.getvalue()
 
 
-def _xlsx(report_title: str, company: str, form_line: str, header: list, table_head: list, body: list, footer: list) -> bytes:
+def _xlsx(
+    report_title: str,
+    company: str,
+    form_line: str,
+    header: list,
+    table_head: list,
+    body: list,
+    footer: list,
+    *,
+    portrait: bool = False,
+) -> bytes:
     book = Workbook()
     sheet = book.active
     sheet.title = "Incoming"
-    sheet.page_setup.orientation = "landscape"
+    sheet.page_setup.orientation = "portrait" if portrait else "landscape"
     sheet.page_setup.fitToPage = True
     sheet.page_setup.fitToWidth = 1
     sheet.page_setup.fitToHeight = 0

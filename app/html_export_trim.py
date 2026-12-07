@@ -18,12 +18,5 @@ def row_has_pen(row: dict, measure_keys: list[str]) -> bool:
 
 
 def rows_for_export(rows: list[dict], kind: str) -> list[dict]:
-    """Keep printed rows from the start through the last row that has pen data."""
-    keys = observation_keys(kind)
-    last = -1
-    for index, row in enumerate(rows):
-        if row_has_pen(row, keys):
-            last = index
-    if last < 0:
-        return rows
-    return rows[: last + 1]
+    """Export the full printed form; pen cells are overlaid without dropping sections or tables."""
+    return rows

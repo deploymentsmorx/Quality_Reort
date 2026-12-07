@@ -21,7 +21,7 @@ td.l,th.l{text-align:left}
 .foot{margin-top:8px}.foot td{height:46px;text-align:left;vertical-align:top;font-weight:bold}
 .box{display:inline-block;width:120px;border:1px solid var(--line);padding:2px 4px;margin:1px}
 .sheet{page-break-after:always}
-@media print{body{background:#fff}.bar{display:none}.sheet{margin:0;border:0;max-width:none;padding:0}@page{size:A4 landscape;margin:8mm}}
+@media print{body{background:#fff}.bar{display:none}.sheet{margin:0;border:0;max-width:none;padding:0}@page{size:A4 portrait;margin:8mm}}
 </style></head><body>
 <div class="bar"><b>Metso Incoming Inspection Reports</b><span>Everything is editable</span><button onclick="window.print()">Print / Save PDF</button></div>
 <div id="root" contenteditable="true" spellcheck="false"></div>
@@ -39,29 +39,26 @@ const R=[
  [751,3,"MT",[753,750,751]],[268,1,"VC/MT",[267,269,268]],[263,2,"VC",[264,263,264]],[619,3,"MT",[620,618,620]],[276,1,"VC/MT",[275,276,276]],[268,1,"VC/MT",[269,268,268]],[40,2,"MT",[41,42,41]],[257,2,"MT",[256,257,257]],[257,2,"VC",[256,256,257]],[40,2,"MT",[40,41,41]],[91,2,"MT",[92,91,91]],[18,1,"VC/MT",[19,18,18]],[719,3,"VC",[720,721,719]],[882,"0.50","VC",["882.31","881.84","882.0"]],[156,2,"MT",[157,155,156]],[144,2,"MT",[145,144,143]],[10,1,"VC/MT",["10.10","10.0","10.0"]],[161,2,"MT",[162,161,161]],[99,2,"MT",[99,98,98]],[2,1,"VC",["2.26","2.29","2.16"]],[13,1,"VC",["13.40","13.20","13.45"]],[306,2,"MT",[306,305,305]],[264,2,"MT",[265,263,265]],[10,1,"VC/MT",[10,10,10]],[85,2,"MT",[85,86,85]],[66,2,"MT",[66,66,67]],[4,1,"VC",["4.21","4.18","4.30"]],[5,1,"VC",["5.06","5.20","5.24"]],[32,2,"MT",[34,33,33]],[78,2,"MT",[79,77,79]],[161,2,"MT",[162,160,161]],[929,3,"MT",[930,929,931]],[12,1,"VC/MT",[12,11,12]],[253,2,"MT",[254,254,253]],[109,2,"MT",[110,109,109]],[89,2,"MT",[90,88,89]],[96,2,"MT",[96,95,95]],[131,2,"MT",[132,131,131]],[265,2,"MT",[264,266,265]],[399,2,"MT",[398,400,400]],[428,3,"MT",[427,424,425]],[628,3,"MT",[628,627,628]],[1318,4,"MT",[1319,1320,1317]],[1092,4,"MT",[1094,1093,1092]],[129,2,"MT",[130,129,130]],[76,2,"MT",[77,76,77]],[2,1,"VC/MT",["2.06","2.31","2.42"]],[10,1,"VC/MT",[10,10,10]],[96,2,"MT",[98,100,98]],[35,2,"MT",[35,36,35]],[6,1,"VC",["6.22","6.11","6.22"]],[6,1,"VC",["5.98","5.96","6.20"]]]}
 ];
 function build(r){
- let rows=r.rows, ns=r.n, ser=r.serials, rng=r.serialRange||("IE-"+ser[0].slice(3)+" to "+ser[ser.length-1].slice(3));
- // normalise
- if(r.spec){rows=r.spec.map((s,i)=>[...s,r.S.map(x=>x[i])]);ns=13;ser=r.S.map((_,i)=>"IE-"+String(i+1).padStart(2,"0"));rows=rows.map(x=>[x[0],x[1],x[2],x[3],x[4]]);}
+ const OBS=5; let rows=r.rows, ns=OBS, ser=r.serials, rng=r.serialRange||("IE-"+ser[0].slice(3)+" to "+ser[ser.length-1].slice(3));
+ if(r.spec){rows=r.spec.map((s,i)=>[s[0],s[1],s[2],s[3],(r.S||[]).map(x=>x[i]).slice(0,OBS)]);}
  else if(r.part==="935738"){rows=rows.map(x=>["Dimension",x[0],"±"+x[1],x[2],x[3]]);}
  const E=(t,c)=>`<td${c?` class="${c}"`:""} contenteditable>${t??""}</td>`;
- const cols=ns*2;
+ const cols=ns;
+ const span=cols+6;
  let h=`<div class="sheet"><h1>INCOMING INSPECTION REPORT</h1>
- <table class="meta"><tr><td colspan="3">Metso India Pvt. Ltd., Alwar</td><td colspan="${cols-2}" class="l">PART NAME : ${r.name}</td><td colspan="2">DATE : <span class="fill" contenteditable>${r.date}</span></td></tr>
- <tr><td colspan="3">PART/ Drg. NO : ${r.part} &nbsp; REV : ${r.rev}</td><td colspan="${cols-2}">Customer Name :- Metso India Pvt Ltd</td><td colspan="2">GRN NO. (Filled by Metso): <span contenteditable></span></td></tr>
- <tr><td colspan="3">PO No: <span contenteditable></span></td><td colspan="${cols-2}">SAMPLE SIZE : 100% checked by vendor</td><td colspan="2">Supplier Name: <span class="fill">Ingenious Engineering Pvt Ltd</span></td></tr>
- <tr><td colspan="3">LOT SIZE : <span class="fill" contenteditable>${r.lot}</span></td><td colspan="${cols-2}">Serial no.: <span class="fill">${rng}</span></td><td colspan="2"></td></tr></table>
- <table><tr class="hd"><th rowspan="2" style="width:30px">Sr</th><th rowspan="2" class="l">Parameters</th><th rowspan="2">Specification</th><th rowspan="2">Tolerance</th><th rowspan="2">Measuring Tool</th><th colspan="${ns}">MEASUREMENT OBSERVATION (VENDOR)</th><th colspan="${ns}">MEASUREMENT OBSERVATION (METSO)</th><th rowspan="2">Remark</th></tr><tr class="hd">`;
- for(let i=0;i<ns;i++)h+=`<th>${i+1}</th>`;for(let i=0;i<ns;i++)h+=`<th>${i+1}</th>`;h+="</tr>";
- h+=`<tr class="sec"><td colspan="${cols+6}">1. Visual appearance</td></tr>`;
+ <table class="meta"><tr><td colspan="3">Metso India Pvt. Ltd., Alwar</td><td colspan="${Math.max(1,cols-2)}" class="l">PART NAME : ${r.name}</td><td colspan="2">DATE : <span class="fill" contenteditable>${r.date}</span></td></tr>
+ <tr><td colspan="3">PART/ Drg. NO : ${r.part} &nbsp; REV : ${r.rev}</td><td colspan="${Math.max(1,cols-2)}">Customer Name :- Metso India Pvt Ltd</td><td colspan="2">GRN NO. (Filled by Metso): <span contenteditable></span></td></tr>
+ <tr><td colspan="3">PO No: <span contenteditable></span></td><td colspan="${Math.max(1,cols-2)}">SAMPLE SIZE : 100% checked by vendor</td><td colspan="2">Supplier Name: <span class="fill">Ingenious Engineering Pvt Ltd</span></td></tr>
+ <tr><td colspan="3">LOT SIZE : <span class="fill" contenteditable>${r.lot}</span></td><td colspan="${Math.max(1,cols-2)}">Serial no.: <span class="fill">${rng}</span></td><td colspan="2"></td></tr></table>
+ <table><tr class="hd"><th rowspan="2" style="width:30px">Sr</th><th rowspan="2" class="l">Parameters</th><th rowspan="2">Specification</th><th rowspan="2">Tolerance</th><th rowspan="2">Measuring Tool</th><th colspan="${ns}">MEASUREMENT OBSERVATION</th><th rowspan="2">Remark</th></tr><tr class="hd">`;
+ for(let i=0;i<ns;i++)h+=`<th>${i+1}</th>`;h+="</tr>";
+ h+=`<tr class="sec"><td colspan="${span}">1. Visual appearance</td></tr>`;
  VIS.forEach(v=>{h+=`<tr><td>${v[0]}</td><td class="l" colspan="4">${v[1]}</td>`+`<td contenteditable></td>`.repeat(cols)+`<td contenteditable></td></tr>`});
- h+=`<tr class="sec"><td colspan="${cols+6}">2. Item Dimensions &nbsp;<span style="font-weight:normal">Note - General Tolerances taken from N11477752 &amp; Assembly Requirement (VC-Vernier Caliper, BP-Bevel protector, TG-Thread gauge, MT-Measuring Tape, WG-Weld gauge, RG-Radius Gauge)</span></td></tr>`;
+ h+=`<tr class="sec"><td colspan="${span}">2. Item Dimensions &nbsp;<span style="font-weight:normal">Note - General Tolerances taken from N11477752 &amp; Assembly Requirement (VC-Vernier Caliper, BP-Bevel protector, TG-Thread gauge, MT-Measuring Tape, WG-Weld gauge, RG-Radius Gauge)</span></td></tr>`;
  rows.forEach((x,i)=>{
-  let vals=r.spec?r.S.map(s=>s[i]):x[4]; let toolCell=x[3];
+  let vals=x[4]; let toolCell=x[3];
   h+=`<tr><td>${i+1}</td>${E(x[0],"l")}${E(x[1])}${E(x[2])}${E(toolCell)}`;
-  const vendorVals=Array.isArray(vals)?vals.slice(0,ns):[];
-  const metcoVals=Array.isArray(vals)&&vals.length>ns?vals.slice(ns,ns+ns):[];
-  for(let k=0;k<ns;k++)h+=E(vendorVals[k]??"","fill");
-  for(let k=0;k<ns;k++)h+=E(metcoVals[k]??"","fill");
+  for(let k=0;k<ns;k++)h+=E(Array.isArray(vals)?vals[k]??"":"", "fill");
   h+=E("")+"</tr>";});
  h+=`<tr class="sec"><td colspan="${cols+6}">3. Raw Material &nbsp;&nbsp; 1) &nbsp; 2) &nbsp; 3)</td></tr><tr><td colspan="5" class="l">Status after self verification of TC's as per STD / N Doc</td>${E("","")}`.replace(/<td contenteditable><\/td>$/,"")+`<td colspan="${cols+1}" contenteditable></td></tr></table>`;
  h+=`<div class="notes"><b>General Notes:</b><br>${NOTES.join("<br>")}</div>

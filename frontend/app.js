@@ -377,9 +377,6 @@ function usesHtmlTemplate() {
 function observationFields() {
   const keys = state.formatSpec?.observation_keys;
   if (keys?.length) return keys;
-  if (state.job?.report_format === "inc520") {
-    return ["m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8", "m9", "m10"];
-  }
   if (isNamedFormat()) return ["m1", "m2", "m3", "m4", "m5"];
   return ["m1", "m2"];
 }

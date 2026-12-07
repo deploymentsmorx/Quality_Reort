@@ -98,8 +98,20 @@ def _fill_metso_record(record: dict, job: dict, rows: list[dict], kind: str) -> 
         for row in dim_rows:
             for sample_i in range(n):
                 samples[sample_i].append(_text(row, f"m{sample_i + 1}"))
-        if len(dim_rows) < len(data.get("spec") or []):
-            data["spec"] = data["spec"][: len(dim_rows)]
+        spec = list(data.get("spec") or [])
+        if len(dim_rows) < len(spec):
+            spec = spec[: len(dim_rows)]
+        while len(spec) < len(dim_rows):
+            row = dim_rows[len(spec)]
+            spec.append(
+                [
+                    _text(row, "characteristic").split("  ", 1)[-1] if row.get("characteristic") else "Dimension",
+                    str(row.get("nominal") or ""),
+                    str(row.get("tol_text") or ""),
+                    str(row.get("instrument") or ""),
+                ]
+            )
+        data["spec"] = spec
         samples = [col[: len(dim_rows)] for col in samples]
         data["S"] = samples
         if job.get("serial_number"):
@@ -108,22 +120,29 @@ def _fill_metso_record(record: dict, job: dict, rows: list[dict], kind: str) -> 
             data["serialRange"] = record.get("serialRange") or f"IE-01 to IE-{n_serial:02d}"
     elif str(data.get("part")) == "935738":
         out = []
+        ncol = len(_KEYS)
         for row in dim_rows:
-            n = int(data["n"])
-            vals = [_text(row, f"m{i}") for i in range(1, n + 1)]
-            base = record["rows"][index] if index < len(record["rows"]) else [row.get("nominal"), "", row.get("instrument"), []]
-            out.append([base[0], base[1], base[2], vals])
+            vals = [_text(row, f"m{i}") for i in range(1, ncol + 1)]
+            if index < len(record.get("rows") or []):
+                base = record["rows"][index]
+                out.append([base[0], base[1], base[2], vals])
+            else:
+                out.append(
+                    [
+                        _text(row, "characteristic").split("  ", 1)[-1] if row.get("characteristic") else "Dimension",
+                        row.get("nominal") or "",
+                        row.get("tol_text") or "",
+                        row.get("instrument") or "",
+                        vals,
+                    ]
+                )
             index += 1
         data["rows"] = out
     else:
         out = []
+        ncol = len(_KEYS)
         for row in dim_rows:
-            n = int(data["n"])
-            vendor = [_text(row, f"m{i}") for i in range(1, min(n, len(_KEYS)) + 1)]
-            metso = []
-            if len(_KEYS) > n:
-                metso = [_text(row, f"m{i}") for i in range(n + 1, n + 1 + n)]
-            combined = vendor + metso
+            combined = [_text(row, f"m{i}") for i in range(1, ncol + 1)]
             out.append(
                 [
                     _text(row, "characteristic").split("  ", 1)[-1] if row.get("characteristic") else "",
@@ -236,12 +255,8 @@ def _fill_tata(pack: dict, job: dict, rows: list[dict]) -> dict:
 
 
 def _prune_tata_sheets(sheets: list[dict]) -> list[dict]:
-    out: list[dict] = []
-    for sheet in sheets:
-        rows = [item for item in sheet.get("rows") or [] if str(item.get("v") or "").strip()]
-        if rows:
-            out.append({"rows": rows})
-    return out or sheets
+    """Keep every printed row; only pen values change."""
+    return sheets
 
 
 def _payload(kind: str, job: dict, rows: list[dict]) -> dict:
@@ -263,29 +278,11 @@ def _payload(kind: str, job: dict, rows: list[dict]) -> dict:
 
 
 def _inject_pdf_styles(html: str, kind: str) -> str:
-    family = FORMATS.get(kind, {}).get("family") or ""
-    profiles = {
-        "inc710639": ("A3 landscape", "5.5pt"),
-        "inc935738": ("A3 landscape", "6pt"),
-        "inc520": ("A3 landscape", "5.5pt"),
-        "tmx150": ("A4 landscape", "7.5pt"),
-        "tata_mechanical": ("A4 portrait", "8pt"),
-    }
-    page, table_font = profiles.get(kind, ("A3 landscape" if family == "incoming" else "A4", "8pt"))
-    patch = f"""
+    """Do not override template colours/fonts — only hide the edit bar for PDF."""
+    patch = """
 <style id="ie-pdf-fit">
-@page {{ size: {page}; margin: 4mm; }}
-html, body {{ margin: 0; padding: 0; background: #fff !important; width: 100%; }}
-.bar {{ display: none !important; }}
-.sheet {{ max-width: none !important; width: 100% !important; margin: 0 !important; padding: 2mm !important;
-  border: none !important; overflow: visible !important; page-break-after: auto; }}
-table {{ width: 100% !important; max-width: 100% !important; border-collapse: collapse; table-layout: fixed;
-  font-size: {table_font} !important; }}
-td, th {{ padding: 1pt 1.5pt !important; overflow: visible; word-wrap: break-word; word-break: break-word;
-  vertical-align: middle !important; }}
-.fill {{ font-size: {table_font} !important; }}
-h1, .ttl {{ font-size: 11pt !important; }}
-.notes {{ font-size: 6.5pt !important; line-height: 1.2 !important; }}
+.bar { display: none !important; }
+body { background: #fff !important; }
 </style>
 """
     if "</head>" in html:
@@ -294,17 +291,14 @@ h1, .ttl {{ font-size: 11pt !important; }}
 
 
 def _pdf_page_rect(kind: str):
-    """Full page and inner content box (points)."""
+    """Match sagar_report masters: Metso/Tata/TMX portrait; IE Master landscape."""
     import pymupdf as fitz
 
-    family = FORMATS.get(kind, {}).get("family") or ""
-    if family == "incoming":
-        full = fitz.paper_rect("a3-l")
-    elif family == "tmx":
+    if kind == "ie_master":
         full = fitz.paper_rect("a4-l")
     else:
         full = fitz.paper_rect("a4")
-    inset = 10
+    inset = 12
     content = full + (inset, inset, -inset, -inset)
     return full, content
 
@@ -334,7 +328,7 @@ def _story_pdf_from_html(html: str, kind: str) -> bytes:
 
 
 def build_incoming_pdf(job, rows: list[dict]) -> bytes:
-    """PDF from the same filled HTML as the template."""
+    """PDF from the same filled HTML as the template (dynamic pages, fixed columns)."""
     import logging
 
     import pymupdf as fitz
@@ -363,6 +357,8 @@ def build_incoming_pdf(job, rows: list[dict]) -> bytes:
 def build_incoming_html(job, rows: list[dict]) -> bytes:
     meta = _job(job)
     kind = meta.get("report_format") or ""
+    if kind == "ie_master":
+        raise ValueError("IE Master Sheet: use PDF or Excel download (dynamic table export).")
     if kind not in FORMATS or not FORMATS[kind].get("html_template"):
         raise ValueError("Select a report format that uses an HTML template.")
     template = template_path(FORMATS[kind]["html_template"])

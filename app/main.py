@@ -18,8 +18,8 @@ from app.auth import PRESET_ROLES, aware, hash_password, header_label, role_labe
 from app.checks import evaluate
 from app.database import DATA, database_info, database_url, make_engine, session_factory
 from app.exports import build_csv, build_pdf, build_xlsx, filter_rows
-from app.html_report import build_incoming_html, build_incoming_pdf as build_incoming_pdf_html
-from app.incoming_export import build_incoming_pdf, build_incoming_xlsx
+from app.dynamic_export import build_dynamic_pdf, build_dynamic_xlsx
+from app.html_report import build_incoming_html
 from app.incoming_formats import FORMATS, observation_keys, observation_labels, template_rows
 from app.models import AuthSession, BalloonRow, Base, Client, Instrument, Job, Tablet, Upload, User, utcnow
 from app.ocr_pipeline import (
@@ -1078,12 +1078,10 @@ def _export_response(kind: str, job_id: int, scope: str, page: int | None, work_
                 headers={"Content-Disposition": f'attachment; filename="{_ascii_download_name(name_base, "html")}"'},
             )
         try:
-            if kind == "incoming.pdf" and FORMATS[fmt].get("html_template"):
-                content = build_incoming_pdf_html(job, rows)
-            elif kind == "incoming.pdf":
-                content = build_incoming_pdf(job, rows)
+            if kind == "incoming.pdf":
+                content = build_dynamic_pdf(job, rows)
             else:
-                content = build_incoming_xlsx(job, rows)
+                content = build_dynamic_xlsx(job, rows)
         except FileNotFoundError as exc:
             raise HTTPException(
                 status_code=500,
