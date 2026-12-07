@@ -241,7 +241,8 @@ def _fill_tata(pack: dict, job: dict, rows: list[dict]) -> dict:
     if not loc or loc.upper().startswith("TATA"):
         loc = "ECity/Vemagal"
     header["loc"] = loc
-    header["supplier"] = _sheet(job, "supplier_name") or "INGENIOUS ENGINEERING PVT LTD"
+    # Exact blank Word form: no sample supplier/part until THIS upload fills them.
+    header["supplier"] = _sheet(job, "supplier_name")
     header["drg"] = _sheet(job, "part_number")
     header["desc"] = _sheet(job, "part_name")
     header["raw"] = _sheet(job, "material")
@@ -265,8 +266,15 @@ def _fill_tata(pack: dict, job: dict, rows: list[dict]) -> dict:
     header["visual"] = _sheet(job, "visual_inspection")
 
     sheets = copy.deepcopy(pack["sheets"])
+    # Always start from the empty Word layout, then write THIS upload only.
     for sheet in sheets:
         for item in sheet.get("rows") or []:
+            item["p"] = ""
+            item["s"] = ""
+            item["z"] = ""
+            item["t"] = ""
+            item["i"] = ""
+            item["id"] = ""
             item["v"] = ["", "", "", "", "", ""]
             item["rmk"] = ""
     row_map = {int(row.get("sort_index") or 0): row for row in rows}
@@ -277,11 +285,12 @@ def _fill_tata(pack: dict, job: dict, rows: list[dict]) -> dict:
             cursor += 1
             if not hit:
                 continue
-            # Keys from this upload when present; template keys remain if sheet left them blank.
             param = _text(hit, "characteristic")
             if param:
                 label = param.split("  ", 1)[-1] if "  " in param else param
-                item["p"] = label or item.get("p", "")
+                # Skip bare Sr-only labels like "1" so empty template stays clean until real keys arrive.
+                if label and not label.isdigit():
+                    item["p"] = label
             if _text(hit, "nominal"):
                 item["s"] = _text(hit, "nominal")
             if _text(hit, "unit"):
@@ -298,6 +307,8 @@ def _fill_tata(pack: dict, job: dict, rows: list[dict]) -> dict:
                 vals.append("")
             item["v"] = vals[:6]
             item["rmk"] = _text(hit, "sheet_result") or _text(hit, "ocr_note")
+            if not item["sl"]:
+                item["sl"] = _text(hit, "balloon_no") or item.get("sl", "")
     sheets = _prune_tata_sheets(sheets)
     return {"header": header, "sheets": sheets}
 

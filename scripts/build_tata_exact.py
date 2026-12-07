@@ -37,30 +37,13 @@ table.data td,table.data th{{border:1px solid #111;padding:2px 4px;vertical-alig
 <script>
 const WM="data:image/png;base64,{WM}";
 const LG="data:image/png;base64,{LG}";
-const H={{loc:"ECity/Vemagal",supplier:"INGENIOUS ENGINEERING PVT LTD",drg:"109300009275",desc:"LOCKING CYL MTG BRACKET WELDED ASSEMBLY",raw:"S690QL",fin:"Painted with PU paint olive green shade NO.220 as per IS:5-2004 for process ref Doc SP-A9102-7000-001(Air drying)",qty:"1",lot:"2",issue:"01",sample:"1",po:"5100069913",proj:"--",heat:"R30662 / R31943",test:"3-26-21 / 3-26-22",stage:"Machining",irn:"IE-R-02",date:"14/11/2026",prev:"NA",wo:"NA",route:"NA",part:"IE-02",visual:""}};
+// Exact blank Word form (Inspection Report Template.docx / HQA-TMP12-v3.0).
+// Location is printed on the blank form; every fillable value starts empty until a scan is uploaded.
+const blankRow=(sl)=>({{"sl":String(sl),"p":"","s":"","z":"","t":"","i":"","id":"","v":["","","","","",""],"rmk":""}});
+const H={{loc:"ECity/Vemagal",supplier:"",drg:"",desc:"",raw:"",fin:"",qty:"",lot:"",issue:"",sample:"",po:"",proj:"",heat:"",test:"",stage:"",irn:"",date:"",prev:"",wo:"",route:"",part:"",visual:""}};
 let SHEETS=[
-{{rows:[
- {{"sl":"1","p":"Pitch","s":"250.0","z":"A1","t":"±0.2","i":"VERNIER","id":"IE-DVC-02","v":["","","","","",""],"rmk":""}},
- {{"sl":"2","p":"Ref","s":"30.0","z":"A1","t":"±0.5","i":"VERNIER","id":"IE-DVC-02","v":["","","","","",""],"rmk":""}},
- {{"sl":"3","p":"Ref","s":"30.0","z":"A1","t":"±0.5","i":"VERNIER","id":"IE-DVC-02","v":["","","","","",""],"rmk":""}},
- {{"sl":"4","p":"Pitch","s":"110","z":"A1","t":"±0.2","i":"VERNIER","id":"IE-DVC-02","v":["","","","","",""],"rmk":""}},
- {{"sl":"5","p":"Pitch","s":"110","z":"A2","t":"±0.2","i":"VERNIER","id":"IE-DVC-02","v":["","","","","",""],"rmk":""}},
- {{"sl":"6","p":"Dia","s":"Ø21.0 Thru(X6)","z":"A3","t":"±0.5","i":"VERNIER","id":"IE-DVC-02","v":["","","","","",""],"rmk":""}},
- {{"sl":"7","p":"Dia","s":"Ø88H7","z":"A3","t":"+0.035 / 0","i":"Bore gauge","id":"IE-BG-06","v":["","","","","",""],"rmk":""}},
- {{"sl":"8","p":"Tap","s":"M10(X6)","z":"A3","t":"6H","i":"TPG","id":"IE-TPG-01","v":["","","","","",""],"rmk":""}},
- {{"sl":"9","p":"PCD","s":"120.0","z":"A3","t":"±0.8","i":"VERNIER","id":"IE-DVC-02","v":["","","","","",""],"rmk":""}},
- {{"sl":"10","p":"Ref","s":"148.0","z":"A4","t":"±0.1","i":"VERNIER","id":"IE-DVC-02","v":["","","","","",""],"rmk":""}},
- {{"sl":"11","p":"Ref","s":"15.0","z":"C1","t":"±0.5","i":"VERNIER","id":"IE-DVC-02","v":["","","","","",""],"rmk":""}},
- {{"sl":"12","p":"Length","s":"228.0","z":"C1","t":"±1.2","i":"VERNIER","id":"IE-DVC-02","v":["","","","","",""],"rmk":""}}
-]}},
-{{rows:[
- {{"sl":"13","p":"Ref","s":"64.0","z":"C1","t":"±0.8","i":"VERNIER","id":"IE-DVC-02","v":["","","","","",""],"rmk":""}},
- {{"sl":"14","p":"Length","s":"100.0","z":"C2","t":"±0.8","i":"VERNIER","id":"IE-DVC-02","v":["","","","","",""],"rmk":""}},
- {{"sl":"15","p":"Thick","s":"26.0","z":"C2","t":"±0.5","i":"VERNIER","id":"IE-DVC-02","v":["","","","","",""],"rmk":""}},
- {{"sl":"16","p":"Thick","s":"22","z":"C2","t":"±0.5","i":"VERNIER","id":"IE-DVC-02","v":["","","","","",""],"rmk":""}},
- {{"sl":"17","p":"Dia","s":"Ø88H7","z":"C3","t":"+0.035 / 0","i":"Bore gauge","id":"IE-BG-06","v":["","","","","",""],"rmk":""}},
- {{"sl":"18","p":"Concentricity","s":"◎ 0.05 A","z":"C4","t":"0.05 Max","i":"HG","id":"IE-HG-02","v":["","","","","",""],"rmk":""}}
-]}}
+{{rows:Array.from({{length:12}},(_,i)=>blankRow(i+1))}},
+{{rows:Array.from({{length:18}},(_,i)=>blankRow(i+13))}}
 ];
 const E=(t,c="")=>`<td class="${{c}}" contenteditable>${{t??""}}</td>`;
 const blank=(n)=>Array.from({{length:n}},()=>`<td contenteditable>&nbsp;</td>`).join("");
