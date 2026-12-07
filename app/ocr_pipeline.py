@@ -300,11 +300,12 @@ def _incoming_page_cap(kind: str, family: str) -> int:
     if family == "tmx":
         return 12
     if kind == "tata_mechanical":
-        return 2
+        return 4
     if kind == "pooja_mechanical":
-        return 2
+        return 4
     if kind == "ie_mechanical":
-        return 3
+        return 4
+
     if kind == "annexure_ir":
         return 1
     if kind == "ie_ctq":
@@ -438,7 +439,16 @@ def _merge_incoming(base: list[dict], by_code: dict[str, dict], ordered: list[di
 
 def _incoming_prompt(spec: dict, kind: str, family: str, measure_keys: list[str], catalog: list[dict], page_no: int | None) -> str:
     title = spec.get("title") or "INSPECTION REPORT"
-    page_line = f" This photo is page {page_no} of the report." if page_no else ""
+    if page_no and int(page_no) > 1:
+        page_line = (
+            f" This photo is page {page_no} (Additional Sheet). "
+            "Read EVERY dimension row visible on THIS page — do not skip any Sr. "
+            "Additional sheets may have a short header; still copy Part/Drg, Description, IRN if shown."
+        )
+    elif page_no:
+        page_line = f" This photo is page {page_no} of the report. Read every row on THIS page."
+    else:
+        page_line = ""
     return (
         f"This is a photographed {title}.{page_line} It may be rotated. "
         "This upload replaces the previous report of the same format — read the HEADER from THIS sheet. "
@@ -449,6 +459,7 @@ def _incoming_prompt(spec: dict, kind: str, family: str, measure_keys: list[str]
         "KEY columns (Parameter, Specification, Zone/Class, Tol, Instrument, Inst ID) and VALUE columns "
         "(Actual Dimension / observations / remarks) must both be copied when present on the sheet. "
         "Match each row to the catalog by code (Sr) first; if Sr is unclear, match Parameter + Specification. "
+        "Return one rows[] entry for each catalog line that appears on this page. "
         "Return ONLY JSON with keys: part_number, part_name, part_drawing_no, description, rev_no, issue_no, "
         "po_no, grn_no, route_card_no, supplier_name, customer_name, location, report_date, date, "
         "serial_number, part_serial_no, sample_size, lot_size, qty_offered, inspection_report_no, "
@@ -701,11 +712,24 @@ def read_incoming(payload: bytes, filename: str, kind: str) -> dict:
     ordered: list[dict] = []
     parsed_meta: dict = {}
 
-    if family == "tmx":
+    # Multi-page mechanical/TATA (and TMX): OCR each page against that sheet's rows.
+    # Bundling all pages in one vision call often fills only page 1.
+    per_page = family in {"tmx", "mechanical"} or len(images) > 1
+    if per_page:
         for page_no, image in enumerate(images, start=1):
             page_rows = [
                 row for row in base if int(row.get("page_no") or 1) == page_no and _incoming_measurable(row)
             ]
+            # If template page tags are missing, read this image against rows not filled yet.
+            if not page_rows and page_no > 1:
+                page_rows = [
+                    row
+                    for row in base
+                    if _incoming_measurable(row)
+                    and not any(code in by_code for code in _row_match_codes(row))
+                ]
+            if not page_rows and page_no == 1:
+                page_rows = [row for row in base if _incoming_measurable(row)]
             if not page_rows:
                 continue
             catalog = [
@@ -719,7 +743,7 @@ def read_incoming(payload: bytes, filename: str, kind: str) -> dict:
             )
             message = _create(client, model, content)
             parsed = _parse_json(_message_text(message))
-            if page_no == 1:
+            if page_no == 1 or not parsed_meta:
                 parsed_meta = parsed
             page_by_code, page_ordered = _hits_from_parsed(parsed, measure_keys)
             by_code.update(page_by_code)
