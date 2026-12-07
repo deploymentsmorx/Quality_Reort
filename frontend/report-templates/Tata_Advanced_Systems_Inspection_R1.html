@@ -4,15 +4,21 @@
 body{margin:0;background:var(--bg);font:10.5px/1.2 Arial,Helvetica,sans-serif;color:var(--ink)}
 .bar{padding:10px 16px;font-size:13px;display:flex;gap:10px;align-items:center;color:#ccc;background:#2a2d33}.bar button{padding:6px 12px;cursor:pointer}
 .sheet{background:var(--paper);color:var(--ink);margin:8px auto;padding:8px 10px 6px;max-width:1280px;overflow-x:auto;border:1px solid #999}
-.brand{display:flex;justify-content:space-between;align-items:center;margin:0 0 6px;padding:0 2px 4px}
-.brand .wordmark{height:28px;width:auto;max-width:52%}
-.brand .logo{height:52px;width:auto}
-table{border-collapse:collapse;width:100%;table-layout:fixed}
-td,th{border:1px solid #111;padding:2px 4px;vertical-align:middle;word-wrap:break-word}
+/* Table brand (not flex) so Android WebView + PDF keep logo on the RIGHT */
+.brand{width:100%;border-collapse:collapse;margin:0 0 6px;table-layout:fixed}
+.brand td{border:0 !important;padding:2px 4px;vertical-align:middle;background:transparent}
+.brand td.left{width:70%;text-align:left}
+.brand td.right{width:30%;text-align:right}
+.brand .wordmark{height:28px;width:auto;max-width:100%;display:inline-block}
+.brand .logo{height:52px;width:auto;display:inline-block}
+table.data{border-collapse:collapse;width:100%;table-layout:fixed}
+table.data td,table.data th{border:1px solid #111;padding:2px 4px;vertical-align:middle;word-wrap:break-word}
 .c{text-align:center}.lab{background:var(--lab);font-weight:600}.hd{background:var(--hd);font-weight:700}.fill{color:#0a2a9c;font-family:"Comic Sans MS","Segoe Print",cursive;text-align:center}
 .ft td{height:38px;vertical-align:top}.ttl{text-align:center;font-weight:700;font-size:16px;background:var(--hd);letter-spacing:0.2px}
-.foot{font-size:10px;margin-top:5px;display:flex;justify-content:space-between;align-items:center}
-.foot .mid{font-style:italic}
+.foot{width:100%;border-collapse:collapse;margin-top:5px;font-size:10px}
+.foot td{border:0 !important;padding:2px 0;background:transparent}
+.foot .mid{font-style:italic;text-align:center}
+.foot .right{text-align:right}
 @media print{body{background:#fff}.bar{display:none}.sheet{margin:0;border:0;max-width:none;padding:0;page-break-after:always}@page{size:A4 landscape;margin:6mm}}
 </style></head><body><div class="bar"><b>TATA Advance System – Inspection Report Mechanical</b><span>Exact Word / HQA-TMP12-v3.0</span><button onclick="window.print()">Print / Save PDF</button></div><div id="root" contenteditable="true" spellcheck="false"></div>
 <script>
@@ -46,11 +52,11 @@ let SHEETS=[
 const E=(t,c="")=>`<td class="${c}" contenteditable>${t??""}</td>`;
 const blank=(n)=>Array.from({length:n},()=>`<td contenteditable>&nbsp;</td>`).join("");
 const samples=(vals)=>{const a=Array.isArray(vals)?vals.slice():[vals??"","","","","",""];while(a.length<6)a.push("");return a.slice(0,6).map((x,i)=>`<td class="${i===0?"fill":""}" contenteditable>${x??""}</td>`).join("");};
-const brand=()=>`<div class="brand"><img class="wordmark" alt="TATA ADVANCED SYSTEMS" src="${WM}"><img class="logo" alt="TATA" src="${LG}"></div>`;
+const brand=()=>`<table class="brand"><tr><td class="left"><img class="wordmark" alt="TATA ADVANCED SYSTEMS" src="${WM}"></td><td class="right"><img class="logo" alt="TATA" src="${LG}"></td></tr></table>`;
 function build(){
  const total=SHEETS.length;
  return SHEETS.map((s,k)=>{
-  let h=`<div class="sheet">${brand()}<table>`;
+  let h=`<div class="sheet">${brand()}<table class="data">`;
   if(k===0){
    h+=`<tr><td class="lab" colspan="2">Location : <span contenteditable>${H.loc}</span></td><td class="ttl" colspan="12">INSPECTION REPORT - Mechanical</td></tr>`;
    h+=`<tr><td class="lab" colspan="2">Supplier Name &amp; Code:</td><td colspan="3" contenteditable>${H.supplier}</td><td class="lab">Qty. Offered:</td><td contenteditable>${H.qty}</td><td class="lab" colspan="2">Lot size:</td><td contenteditable>${H.lot}</td><td class="lab" colspan="3">Inspection Report No.:</td><td class="fill" contenteditable>${H.irn}</td></tr>`;
@@ -78,7 +84,7 @@ function build(){
    h+=`<tr><td colspan="14" contenteditable>Remarks:</td></tr>`;
   }
   h+=`<tr class="ft"><td colspan="5">Inspected By:(Signature &amp; Date):</td><td colspan="5">Witnessed/Approved By:(Signature &amp; Date):</td><td colspan="4">Customer (If Applicable):(Signature &amp; Date):</td></tr>`;
-  return h+`</table><div class="foot"><span>HQA-TMP12-v3.0</span><span class="mid">Internal use only</span><span>${k+1} of ${total}</span></div></div>`;
+  return h+`</table><table class="foot"><tr><td>HQA-TMP12-v3.0</td><td class="mid">Internal use only</td><td class="right">${k+1} of ${total}</td></tr></table></div>`;
  }).join("");
 }
 document.getElementById("root").innerHTML=build();

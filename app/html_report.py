@@ -230,7 +230,12 @@ def _fill_tata(pack: dict, job: dict, rows: list[dict]) -> dict:
     header["lot"] = job.get("lot_size") or header.get("lot") or ""
     header["sample"] = job.get("sample_size") or header.get("sample") or ""
     header["po"] = job.get("po_number") or header.get("po") or ""
-    header["irn"] = job.get("doc_number") or header.get("irn") or ""
+    # Do not put form code (HQA-TMP12…) into Inspection Report No.
+    doc = str(job.get("doc_number") or "").strip()
+    if doc and not doc.upper().startswith("HQA-TMP"):
+        header["irn"] = doc
+    else:
+        header["irn"] = header.get("irn") or "IE-R-02"
     header["date"] = job.get("report_date") or header.get("date") or ""
     header["wo"] = job.get("work_order") or header.get("wo") or ""
     header["part"] = job.get("serial_number") or header.get("part") or ""
@@ -521,11 +526,22 @@ def _inject_pdf_styles(html: str, kind: str) -> str:
     landscape = kind in {"tata_mechanical", "pooja_mechanical", "ie_mechanical", "tld_mini_gse2"}
     page = "A4 landscape" if landscape else "A4"
     sheet = ".sheet { max-width: none !important; width: 100% !important; margin: 0 auto !important; }" if landscape else ""
+    brand = ""
+    if kind == "tata_mechanical":
+        brand = """
+.brand { width: 100% !important; table-layout: fixed !important; }
+.brand td { border: 0 !important; }
+.brand td.left { width: 70% !important; text-align: left !important; }
+.brand td.right { width: 30% !important; text-align: right !important; }
+.brand .wordmark { height: 26px !important; max-width: 100% !important; }
+.brand .logo { height: 48px !important; }
+"""
     patch = f"""
 <style id="ie-pdf-fit">
 .bar {{ display: none !important; }}
 body {{ background: #fff !important; }}
 {sheet}
+{brand}
 @page {{ size: {page}; margin: 8mm; }}
 </style>
 """

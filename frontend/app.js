@@ -1177,8 +1177,14 @@ function wire() {
     const named = isNamedFormat();
     const label = $("reportFormat").selectedOptions[0]?.textContent || "report";
     if (usesHtmlTemplate()) {
-      // Open the exact filled HTML format (Print → Save as PDF).
-      download("incoming.html", `${label}.html`).catch((error) => toast(error.message));
+      // Tablet/APK: download real PDF built from the HTML template (logo left/right preserved).
+      // Web also gets PDF; Print from preview remains available.
+      const bridge = deviceBridge();
+      if (bridge) {
+        download("incoming.pdf", `${label}.pdf`).catch((error) => toast(error.message));
+      } else {
+        download("incoming.html", `${label}.html`).catch((error) => toast(error.message));
+      }
       return;
     }
     const name = named ? `${label}.pdf` : "report.pdf";
@@ -1403,9 +1409,15 @@ async function chooseFormat(id) {
   if (id === "tata_mechanical") {
     // Keep Word Location (ECity/Vemagal); brand is the format name, not the Location cell.
     state.job.company_name = state.job.company_name || "ECity/Vemagal";
+    // Inspection Report No stays IE-R-02 from template — not HQA-TMP12.
+    state.job.doc_number = state.job.doc_number && !String(state.job.doc_number).toUpperCase().startsWith("HQA-TMP")
+      ? state.job.doc_number
+      : "IE-R-02";
   }
   state.job.customer = spec.customer || state.job.customer;
-  if (spec.form_no) state.job.doc_number = `${spec.form_no} ${spec.form_rev || ""} ${spec.form_date || ""}`.trim();
+  if (spec.form_no && id !== "tata_mechanical") {
+    state.job.doc_number = `${spec.form_no} ${spec.form_rev || ""} ${spec.form_date || ""}`.trim();
+  }
   fillJobForm();
   applyFormatChrome();
   refreshFilters();
