@@ -823,6 +823,16 @@ function filenameFromDisposition(header, fallback) {
   return match ? match[1] : fallback;
 }
 
+function closeDownloadDialogSafe() {
+  const dialog = $("downloadDialog");
+  if (!dialog) return;
+  try {
+    if (typeof dialog.open === "boolean" ? dialog.open : dialog.hasAttribute("open")) dialog.close();
+  } catch (_error) {
+    /* already closed */
+  }
+}
+
 async function deliverExportBlob(blob, filename) {
   const bridge = deviceBridge();
   const type =
@@ -832,7 +842,9 @@ async function deliverExportBlob(blob, filename) {
       : filename.endsWith(".xlsx")
         ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         : "application/octet-stream");
-  if (bridge && typeof bridge.saveFile === "function") {
+  // Skip base64 saveFile for large PDFs — Android binder drops big JavascriptInterface args.
+  const tooBigForBridge = blob.size > 350000;
+  if (bridge && typeof bridge.saveFile === "function" && !tooBigForBridge) {
     const base64 = await new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
@@ -840,7 +852,7 @@ async function deliverExportBlob(blob, filename) {
       reader.readAsDataURL(blob);
     });
     bridge.saveFile(base64, filename, type);
-    $("downloadDialog").close();
+    closeDownloadDialogSafe();
     toast(`Saved ${filename}`);
     return;
   }
@@ -909,9 +921,25 @@ async function saveFilledPdf() {
     }
   }
   const params = exportDownloadParams();
-  const url = `/api/jobs/${state.job.id}/incoming.pdf?${params.toString()}`;
   const bridge = deviceBridge();
 
+  // APK path: DownloadManager + signed URL (works for large PDFs). Web keeps blob download.
+  if (bridge && typeof bridge.downloadUrl === "function") {
+    const linkPayload = await api(`/api/jobs/${state.job.id}/export-link`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(exportLinkPayload("incoming.pdf", params)),
+    });
+    const safeName = filename.replace(/[^\w.\-]+/g, "_") || "report.pdf";
+    const tokenPath = String(linkPayload.path || "").replace(/\/[^/]+$/, `/${encodeURIComponent(safeName)}`);
+    const tokenUrl = new URL(tokenPath, window.location.href).href;
+    bridge.downloadUrl(tokenUrl);
+    closeDownloadDialogSafe();
+    toast("Saving to Downloads…");
+    return;
+  }
+
+  const url = `/api/jobs/${state.job.id}/incoming.pdf?${params.toString()}`;
   const response = await fetch(url, { credentials: "include" });
   if (!response.ok) {
     let message = response.statusText;
@@ -924,26 +952,6 @@ async function saveFilledPdf() {
     throw new Error(message || "PDF build failed.");
   }
   const blob = await response.blob();
-
-  // Preferred on APK: native MediaStore save. Fall back to signed DownloadManager URL if binder rejects large files.
-  if (bridge && typeof bridge.saveFile === "function") {
-    try {
-      await deliverExportBlob(blob, filename);
-      return;
-    } catch (_error) {
-      /* fall through */
-    }
-  }
-  if (downloadNeedsDirectOpen()) {
-    const linkPayload = await api(`/api/jobs/${state.job.id}/export-link`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(exportLinkPayload("incoming.pdf", params)),
-    });
-    const tokenUrl = new URL(linkPayload.path, window.location.href).href;
-    offerTabletDownload(tokenUrl, filename);
-    return;
-  }
   await deliverExportBlob(blob, filename);
 }
 
@@ -960,21 +968,18 @@ async function download(path, fallback) {
 
   if (downloadNeedsDirectOpen()) {
     const bridge = deviceBridge();
-    // Prefer native base64 save when available (more reliable than DownloadManager).
-    if (bridge && typeof bridge.saveFile === "function" && (path.endsWith(".pdf") || path.endsWith(".xlsx"))) {
-      const response = await fetch(url, { credentials: "include" });
-      if (!response.ok) {
-        let message = response.statusText;
-        try {
-          const body = await response.json();
-          message = typeof body.detail === "string" ? body.detail : body.detail?.message || message;
-        } catch (_error) {
-          /* keep */
-        }
-        throw new Error(message || "Export failed.");
-      }
-      const blob = await response.blob();
-      await deliverExportBlob(blob, fallback);
+    // Prefer DownloadManager on APK — base64 saveFile fails on large filled PDFs.
+    if (bridge && typeof bridge.downloadUrl === "function") {
+      const linkPayload = await api(`/api/jobs/${state.job.id}/export-link`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(exportLinkPayload(path, params)),
+      });
+      const safeName = String(fallback || path).replace(/[^\w.\-]+/g, "_");
+      const tokenPath = String(linkPayload.path || "").replace(/\/[^/]+$/, `/${encodeURIComponent(safeName)}`);
+      const tokenUrl = new URL(tokenPath, window.location.href).href;
+      bridge.downloadUrl(tokenUrl);
+      toast("Saving to Downloads…");
       return;
     }
     const linkPayload = await api(`/api/jobs/${state.job.id}/export-link`, {

@@ -70,6 +70,7 @@ docker exec ie-ctq sh -c '
   echo -n "saveFilledPdf: "; grep -c saveFilledPdf /srv/frontend/app.js
   echo -n "Preparing PDF: "; grep -c "Preparing PDF" /srv/frontend/app.js
   echo -n "ie-save-pdf: "; grep -c ie-save-pdf /srv/frontend/app.js
+  echo -n "downloadUrl APK: "; grep -c "Saving to Downloads" /srv/frontend/app.js
   echo -n "mismatch dialog: "; grep -c formatMismatchDialog /srv/frontend/index.html
   echo -n "mismatch JS: "; grep -c openFormatMismatch /srv/frontend/app.js
   echo -n "versions UI: "; grep -c versionAside /srv/frontend/index.html
