@@ -223,6 +223,17 @@ aside {
   position: relative;
   z-index: 4;
 }
+#formatPreviewRefresh {
+  background: #f0b429;
+  border-color: #d99a12;
+  color: #1a1a1a;
+  font-weight: 600;
+}
+#formatPreviewRefresh:hover {
+  background: #ffc94a;
+  border-color: #e0a820;
+  color: #111;
+}
 #formatPreviewPrint.solid {
   background: #1f6feb;
   color: #fff;
