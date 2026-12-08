@@ -292,16 +292,27 @@ def _fill_tata(pack: dict, job: dict, rows: list[dict]) -> dict:
                 balloon = _text(hit, "balloon_no").upper()
                 param = _text(hit, "characteristic")
                 area = _text(hit, "work_area")
-                # Section banners from the upload (FRONT VIEW, SECTION CI - CI, …) — keep exact text.
+                # Section banners from the upload (FRONT VIEW, DETAIL CF, SECTION CG-CG, …).
+                label = param.split("  ", 1)[-1].strip() if "  " in param else param
                 if balloon == "SEC" or param.upper().startswith("SEC  "):
-                    banner = param.split("  ", 1)[-1].strip() if "  " in param else (area or param)
+                    banner = label if param.upper().startswith("SEC  ") else (area or param)
                     if banner.upper().startswith("SEC ") or banner.upper() == "SEC":
                         banner = banner.split(None, 1)[-1] if " " in banner else ""
                     banner = re.sub(r"\s+", " ", str(banner or "").strip())
                     if banner:
                         sheet_rows.append({"sec": banner})
                     continue
-                label = param.split("  ", 1)[-1] if "  " in param else param
+                # Also promote rows whose only key text is a DETAIL/SECTION/VIEW heading.
+                candidate = re.sub(r"\s+", " ", (label or area or "").strip())
+                if candidate and re.match(
+                    r"^(DETAIL|SECTION)\b|^(FRONT|SIDE|TOP|REAR|BOTTOM|END)\s+VIEW\b",
+                    candidate.upper(),
+                ):
+                    has_measure = any(_text(hit, key) for key in ("m1", "m2", "m3", "m4", "m5", "m6"))
+                    has_spec = bool(_text(hit, "nominal"))
+                    if not has_measure and (not has_spec or re.match(r"^(DETAIL|SECTION)\b", _text(hit, "nominal").upper())):
+                        sheet_rows.append({"sec": candidate})
+                        continue
                 if label.isdigit():
                     label = ""
                 vals = [_text(hit, key) for key in ("m1", "m2", "m3", "m4", "m5", "m6")]

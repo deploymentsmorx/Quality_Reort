@@ -63,7 +63,7 @@ def load_images(payload: bytes, filename: str) -> list[Image.Image]:
                 break
             pixmap = page.get_pixmap(matrix=pymupdf.Matrix(2, 2), alpha=False)
             image = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
-            images.append(_prepare(image))
+            images.append(_prepare(_upright_form_page(image)))
         document.close()
         if not images:
             raise ValueError("That PDF has no pages.")
@@ -74,9 +74,33 @@ def load_images(payload: bytes, filename: str) -> list[Image.Image]:
         frames = []
         for index in range(min(image.n_frames, MAX_PAGES)):
             image.seek(index)
-            frames.append(_prepare(image.convert("RGB")))
+            frames.append(_prepare(_upright_form_page(image.convert("RGB"))))
         return frames
-    return [_prepare(image.convert("RGB"))]
+    return [_prepare(_upright_form_page(image.convert("RGB")))]
+
+
+def _ink_spread(image: Image.Image) -> float:
+    """Higher when the top band has structured ink (title / header), used to pick rotation."""
+    gray = image.convert("L")
+    top = gray.crop((0, 0, gray.width, max(8, int(gray.height * 0.18))))
+    pixels = list(top.getdata())
+    if not pixels:
+        return 0.0
+    mean = sum(pixels) / len(pixels)
+    var = sum((p - mean) ** 2 for p in pixels) / len(pixels)
+    dark = sum(1 for p in pixels if p < 140) / len(pixels)
+    return var * (0.35 + dark)
+
+
+def _upright_form_page(image: Image.Image) -> Image.Image:
+    """Landscape inspection sheets are often scanned as portrait — rotate so text reads upright."""
+    image = image.convert("RGB")
+    width, height = image.size
+    if width >= height * 0.95:
+        return image
+    cand_90 = image.transpose(Image.Transpose.ROTATE_90)
+    cand_270 = image.transpose(Image.Transpose.ROTATE_270)
+    return cand_90 if _ink_spread(cand_90) >= _ink_spread(cand_270) else cand_270
 
 
 def _prepare(image: Image.Image) -> Image.Image:
@@ -329,16 +353,17 @@ def _normalize_banner(text: str) -> str:
 
 
 def _is_section_banner(text: str) -> bool:
-    """True for any grey/shaded table heading from the scan (not only FRONT/SIDE VIEW)."""
+    """True for any grey/shaded table heading from the scan (FRONT VIEW, DETAIL CF, SECTION CG-CG, …)."""
     label = _normalize_banner(text)
     upper = label.upper()
     if not label or len(label) > 80:
         return False
-    if upper.startswith("SECTION"):
+    # DETAIL CF / DETAIL CK-CK / SECTION CJ / SECTION CG-CG / SECTION CI - CI
+    if re.match(r"^(DETAIL|SECTION)\b", upper):
         return True
     if upper.endswith(" VIEW") or re.search(r"\bVIEW\b", upper):
         return True
-    if upper.startswith("DETAIL") or upper.startswith("ZONE ") or upper.startswith("NOTE"):
+    if upper.startswith("ZONE ") or upper.startswith("NOTE"):
         return True
     if upper in {"FRONT VIEW", "SIDE VIEW", "TOP VIEW", "REAR VIEW", "BOTTOM VIEW", "END VIEW", "DETAIL"}:
         return True
@@ -361,13 +386,21 @@ def _hits_from_parsed(parsed: dict, measure_keys: list[str]) -> tuple[dict, list
         parameter = _clean_cell(item.get("parameter") or item.get("characteristic"))
         code = _clean_cell(item.get("code") or item.get("sno") or item.get("balloon_no") or item.get("sl")).upper()
         spec_probe = _clean_cell(item.get("specification") or item.get("nominal"))
-        # Any explicit/heuristic grey banner — keep exact printed text, preserve order.
-        banner = section or (parameter if (not code and not spec_probe and _is_section_banner(parameter)) else "")
-        if section or (banner and _is_section_banner(banner)):
+        # Banner text sometimes lands in specification when Parameters cell is empty.
+        if not section and _is_section_banner(spec_probe) and (not parameter or _is_section_banner(parameter)):
+            section = spec_probe if _is_section_banner(spec_probe) else parameter
+        # DETAIL CF / SECTION CJ etc. are never measurement rows — even if Sr was guessed.
+        banner_text = section or (parameter if _is_section_banner(parameter) else "")
+        if banner_text and _is_section_banner(banner_text) and (
+            section
+            or not spec_probe
+            or _is_section_banner(spec_probe)
+            or not re.search(r"\d", spec_probe)
+        ):
             ordered.append(
                 {
                     "code": "",
-                    "section": _normalize_banner(banner or section),
+                    "section": _normalize_banner(banner_text),
                     "observations": [""] * len(measure_keys),
                     "remark": "",
                     "parameter": "",
@@ -388,23 +421,6 @@ def _hits_from_parsed(parsed: dict, measure_keys: list[str]) -> tuple[dict, list
         obs = [_clean_cell(value) for value in obs[: len(measure_keys)]]
         while len(obs) < len(measure_keys):
             obs.append("")
-        # Banner mistyped as a normal row: no Sr, no spec/vals — still keep as heading.
-        if not code and parameter and not spec_probe and not any(obs) and _is_section_banner(parameter):
-            ordered.append(
-                {
-                    "code": "",
-                    "section": _normalize_banner(parameter),
-                    "observations": [""] * len(measure_keys),
-                    "remark": "",
-                    "parameter": "",
-                    "specification": "",
-                    "zone": "",
-                    "tolerance": "",
-                    "instrument": "",
-                    "instrument_id": "",
-                }
-            )
-            continue
         spec = spec_probe
         zone = _clean_cell(item.get("zone") or item.get("class"))
         hit = {
@@ -556,10 +572,11 @@ def _mechanical_open_prompt(spec: dict, kind: str, family: str, measure_keys: li
         "Sheet No. → sheet_no exactly as printed (e.g. '1 OF 5' or '2 OF 5'), "
         "Lot size → lot_size, Qty. Offered → qty_offered. "
         "Do not leave issue_no / sample_size / sheet_no empty when the cell shows a value. "
-        "Also extract EVERY grey/shaded SECTION BANNER / heading row in the table exactly as printed — "
-        "examples: FRONT VIEW, SIDE VIEW, TOP VIEW, SECTION CI - CI, DETAIL A, ZONE B, etc. "
-        "These have no Sr number; return them in rows order with "
-        "\"section\": \"<exact printed heading text>\" and empty code/parameter/spec. "
+        "Also extract EVERY grey/shaded heading row that sits across Parameters / Specification "
+        "(between numbered dimension rows) exactly as printed. Examples from real sheets: "
+        "FRONT VIEW, SIDE VIEW, SECTION CI - CI, SECTION CJ, SECTION CG-CG, DETAIL CF, DETAIL CK-CK. "
+        "These rows have NO Sr / CH. NO.; keep them in the same order as on the page with "
+        "\"section\": \"<exact printed heading text>\" and empty code/parameter/spec/observations. "
         "Do not invent headings that are not on THIS page; do not drop headings that are on THIS page. "
         "Extract EVERY numbered Sr / CH. NO. row (DIMENSION, FILLET WELD, ANGLE, etc.). "
         "For each numbered row copy: code (Sr), parameter, specification, zone, tolerance, instrument, instrument_id, "
@@ -618,8 +635,9 @@ def _incoming_prompt(spec: dict, kind: str, family: str, measure_keys: list[str]
         "Read every header and table field that appears on THIS sheet — computerized typed text OR pen. "
         "CRITICAL: copy Issue No. → issue_no, Sample size → sample_size, Sheet No. → sheet_no (e.g. '1 OF 5') "
         "even when the value is a single digit. "
-        "Also return EVERY grey section banner exactly as printed "
-        "(FRONT VIEW, SIDE VIEW, SECTION CI - CI, DETAIL A, …) as rows with \"section\": \"<exact text>\". "
+        "Also return EVERY grey heading across Parameters/Specification exactly as printed "
+        "(FRONT VIEW, SIDE VIEW, SECTION CI - CI, SECTION CJ, SECTION CG-CG, DETAIL CF, DETAIL CK-CK, …) "
+        "as rows with \"section\": \"<exact text>\". "
         "KEY columns (Parameter, Specification, Zone/Class, Tol, Instrument, Inst ID) and VALUE columns "
         "(Actual Dimension / observations / remarks) must both be copied when present on the sheet. "
         "Match each row to the catalog by code (Sr) first; if Sr is unclear, match Parameter + Specification. "
