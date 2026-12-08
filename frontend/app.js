@@ -860,6 +860,58 @@ function saveExportFromTap() {
   window.location.assign(url);
 }
 
+async function saveFilledPdf() {
+  if (!state.job?.id) throw new Error("Open a job first.");
+  if (!state.rows.length) throw new Error("This job has no rows to export.");
+  const label = $("reportFormat").selectedOptions[0]?.textContent || state.job.part_number || "report";
+  const filename = `${String(label).replace(/[\\/:*?"<>|]+/g, "_")}.pdf`;
+  toast("Preparing PDF…");
+  if (state.dirty) {
+    try {
+      await saveReport();
+    } catch (_error) {
+      /* still try export with last saved data */
+    }
+  }
+  const params = exportDownloadParams();
+  const url = `/api/jobs/${state.job.id}/incoming.pdf?${params.toString()}`;
+  const bridge = deviceBridge();
+
+  const response = await fetch(url, { credentials: "include" });
+  if (!response.ok) {
+    let message = response.statusText;
+    try {
+      const body = await response.json();
+      message = typeof body.detail === "string" ? body.detail : body.detail?.message || message;
+    } catch (_error) {
+      /* keep status */
+    }
+    throw new Error(message || "PDF build failed.");
+  }
+  const blob = await response.blob();
+
+  // Preferred on APK: native MediaStore save. Fall back to signed DownloadManager URL if binder rejects large files.
+  if (bridge && typeof bridge.saveFile === "function") {
+    try {
+      await deliverExportBlob(blob, filename);
+      return;
+    } catch (_error) {
+      /* fall through */
+    }
+  }
+  if (downloadNeedsDirectOpen()) {
+    const linkPayload = await api(`/api/jobs/${state.job.id}/export-link`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(exportLinkPayload("incoming.pdf", params)),
+    });
+    const tokenUrl = new URL(linkPayload.path, window.location.href).href;
+    offerTabletDownload(tokenUrl, filename);
+    return;
+  }
+  await deliverExportBlob(blob, filename);
+}
+
 async function download(path, fallback) {
   if (!state.job?.id) throw new Error("Open a job first.");
   if (!state.rows.length) throw new Error("This job has no rows to export.");
@@ -872,6 +924,24 @@ async function download(path, fallback) {
   const url = `/api/jobs/${state.job.id}/${path}?${params.toString()}`;
 
   if (downloadNeedsDirectOpen()) {
+    const bridge = deviceBridge();
+    // Prefer native base64 save when available (more reliable than DownloadManager).
+    if (bridge && typeof bridge.saveFile === "function" && (path.endsWith(".pdf") || path.endsWith(".xlsx"))) {
+      const response = await fetch(url, { credentials: "include" });
+      if (!response.ok) {
+        let message = response.statusText;
+        try {
+          const body = await response.json();
+          message = typeof body.detail === "string" ? body.detail : body.detail?.message || message;
+        } catch (_error) {
+          /* keep */
+        }
+        throw new Error(message || "Export failed.");
+      }
+      const blob = await response.blob();
+      await deliverExportBlob(blob, fallback);
+      return;
+    }
     const linkPayload = await api(`/api/jobs/${state.job.id}/export-link`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1227,14 +1297,7 @@ function wire() {
     const named = isNamedFormat();
     const label = $("reportFormat").selectedOptions[0]?.textContent || "report";
     if (usesHtmlTemplate()) {
-      // Tablet/APK: download real PDF built from the HTML template (logo left/right preserved).
-      // Web also gets PDF; Print from preview remains available.
-      const bridge = deviceBridge();
-      if (bridge) {
-        download("incoming.pdf", `${label}.pdf`).catch((error) => toast(error.message));
-      } else {
-        download("incoming.html", `${label}.html`).catch((error) => toast(error.message));
-      }
+      saveFilledPdf().catch((error) => toast(error.message || "Could not save PDF."));
       return;
     }
     const name = named ? `${label}.pdf` : "report.pdf";
@@ -1244,11 +1307,7 @@ function wire() {
     refreshFormatPreview().catch((error) => toast(error.message));
   });
   $("formatPreviewPrint")?.addEventListener("click", () => {
-    // Android WebView ignores iframe print(). Always build/download the real PDF.
-    const label = $("reportFormat").selectedOptions[0]?.textContent || "report";
-    const filename = `${label}.pdf`;
-    toast("Preparing PDF…");
-    download("incoming.pdf", filename).catch((error) => toast(error.message));
+    saveFilledPdf().catch((error) => toast(error.message || "Could not save PDF."));
   });
   $("xlsxBtn").addEventListener("click", () => {
     const named = isNamedFormat();
