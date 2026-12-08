@@ -1244,13 +1244,11 @@ function wire() {
     refreshFormatPreview().catch((error) => toast(error.message));
   });
   $("formatPreviewPrint")?.addEventListener("click", () => {
-    const frame = $("formatPreview");
-    try {
-      frame?.contentWindow?.focus();
-      frame?.contentWindow?.print();
-    } catch (_error) {
-      download("incoming.html", "report.html").catch((error) => toast(error.message));
-    }
+    // Android WebView ignores iframe print(). Always build/download the real PDF.
+    const label = $("reportFormat").selectedOptions[0]?.textContent || "report";
+    const filename = `${label}.pdf`;
+    toast("Preparing PDF…");
+    download("incoming.pdf", filename).catch((error) => toast(error.message));
   });
   $("xlsxBtn").addEventListener("click", () => {
     const named = isNamedFormat();
