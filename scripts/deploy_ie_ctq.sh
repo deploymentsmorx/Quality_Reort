@@ -67,6 +67,9 @@ echo "== verify inside container =="
 docker exec ie-ctq sh -c '
   set -e
   echo -n "index cache: "; grep -o "app.js?v=[0-9]*" /srv/frontend/index.html
+  echo -n "saveFilledPdf: "; grep -c saveFilledPdf /srv/frontend/app.js
+  echo -n "Preparing PDF: "; grep -c "Preparing PDF" /srv/frontend/app.js
+  echo -n "ie-save-pdf: "; grep -c ie-save-pdf /srv/frontend/app.js
   echo -n "mismatch dialog: "; grep -c formatMismatchDialog /srv/frontend/index.html
   echo -n "mismatch JS: "; grep -c openFormatMismatch /srv/frontend/app.js
   echo -n "versions UI: "; grep -c versionAside /srv/frontend/index.html

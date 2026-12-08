@@ -202,6 +202,8 @@ aside {
   overflow: hidden;
 }
 .format-preview-bar {
+  position: relative;
+  z-index: 3;
   display: flex;
   flex-wrap: wrap;
   gap: 0.45rem;
@@ -213,7 +215,20 @@ aside {
 }
 .format-preview-bar .hint { color: #b7bec8; font-size: 0.82rem; }
 .format-preview-bar .spacer { flex: 1; }
-.format-preview-bar button { padding: 0.35rem 0.7rem; }
+.format-preview-bar button {
+  padding: 0.55rem 0.95rem;
+  min-height: 44px;
+  touch-action: manipulation;
+  pointer-events: auto;
+  position: relative;
+  z-index: 4;
+}
+#formatPreviewPrint.solid {
+  background: #1f6feb;
+  color: #fff;
+  border: 0;
+  font-weight: 600;
+}
 #formatPreview {
   display: block;
   width: 100%;

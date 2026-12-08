@@ -528,6 +528,38 @@ function clearFormatPreview() {
   document.querySelector(".shell")?.classList.remove("format-wide");
 }
 
+function wirePreviewPrintBridge(frame) {
+  if (!frame) return;
+  const hook = () => {
+    try {
+      const win = frame.contentWindow;
+      const doc = frame.contentDocument;
+      if (!win || !doc) return;
+      const askParent = () => {
+        try {
+          window.parent.postMessage({ type: "ie-save-pdf" }, "*");
+        } catch (_error) {
+          /* ignore */
+        }
+      };
+      win.print = askParent;
+      doc.querySelectorAll("button").forEach((btn) => {
+        const label = String(btn.textContent || "").toLowerCase();
+        if (!label.includes("print") && !label.includes("save pdf") && !label.includes("save")) return;
+        btn.removeAttribute("onclick");
+        btn.onclick = (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          askParent();
+        };
+      });
+    } catch (_error) {
+      /* blob iframe may be opaque on some WebViews */
+    }
+  };
+  frame.onload = hook;
+}
+
 async function refreshFormatPreview() {
   const wrap = $("formatPreviewWrap");
   const frame = $("formatPreview");
@@ -559,6 +591,7 @@ async function refreshFormatPreview() {
   const blob = await response.blob();
   if (state.previewUrl) URL.revokeObjectURL(state.previewUrl);
   state.previewUrl = URL.createObjectURL(blob);
+  wirePreviewPrintBridge(frame);
   frame.src = state.previewUrl;
 }
 
@@ -862,10 +895,12 @@ function saveExportFromTap() {
 
 async function saveFilledPdf() {
   if (!state.job?.id) throw new Error("Open a job first.");
-  if (!state.rows.length) throw new Error("This job has no rows to export.");
+  // HTML formats can still export from filled template even if grid rows were cleared.
+  if (!state.rows.length && !usesHtmlTemplate()) {
+    throw new Error("This job has no rows to export.");
+  }
   const label = $("reportFormat").selectedOptions[0]?.textContent || state.job.part_number || "report";
   const filename = `${String(label).replace(/[\\/:*?"<>|]+/g, "_")}.pdf`;
-  toast("Preparing PDF…");
   if (state.dirty) {
     try {
       await saveReport();
@@ -1293,11 +1328,16 @@ function wire() {
   $("addRowBtn").addEventListener("click", addBalloon);
   $("pageFilter").addEventListener("change", () => renderGrid());
   $("areaFilter").addEventListener("change", () => renderGrid());
-  pdfExportBtn()?.addEventListener("click", () => {
+  const runSavePdf = () => {
+    toast("Preparing PDF…");
+    saveFilledPdf().catch((error) => toast(error.message || "Could not save PDF."));
+  };
+  pdfExportBtn()?.addEventListener("click", (event) => {
+    event.preventDefault();
     const named = isNamedFormat();
     const label = $("reportFormat").selectedOptions[0]?.textContent || "report";
     if (usesHtmlTemplate()) {
-      saveFilledPdf().catch((error) => toast(error.message || "Could not save PDF."));
+      runSavePdf();
       return;
     }
     const name = named ? `${label}.pdf` : "report.pdf";
@@ -1306,8 +1346,13 @@ function wire() {
   $("formatPreviewRefresh")?.addEventListener("click", () => {
     refreshFormatPreview().catch((error) => toast(error.message));
   });
-  $("formatPreviewPrint")?.addEventListener("click", () => {
-    saveFilledPdf().catch((error) => toast(error.message || "Could not save PDF."));
+  $("formatPreviewPrint")?.addEventListener("click", (event) => {
+    event.preventDefault();
+    runSavePdf();
+  });
+  window.addEventListener("message", (event) => {
+    if (event?.data?.type !== "ie-save-pdf") return;
+    runSavePdf();
   });
   $("xlsxBtn").addEventListener("click", () => {
     const named = isNamedFormat();
