@@ -292,13 +292,14 @@ def _fill_tata(pack: dict, job: dict, rows: list[dict]) -> dict:
                 balloon = _text(hit, "balloon_no").upper()
                 param = _text(hit, "characteristic")
                 area = _text(hit, "work_area")
-                # Section banners: FRONT VIEW / SIDE VIEW (stored as SEC rows).
+                # Section banners from the upload (FRONT VIEW, SECTION CI - CI, …) — keep exact text.
                 if balloon == "SEC" or param.upper().startswith("SEC  "):
                     banner = param.split("  ", 1)[-1].strip() if "  " in param else (area or param)
-                    if banner.upper().startswith("SEC"):
-                        banner = banner.split(None, 1)[-1] if " " in banner else banner
+                    if banner.upper().startswith("SEC ") or banner.upper() == "SEC":
+                        banner = banner.split(None, 1)[-1] if " " in banner else ""
+                    banner = re.sub(r"\s+", " ", str(banner or "").strip())
                     if banner:
-                        sheet_rows.append({"sec": banner.upper()})
+                        sheet_rows.append({"sec": banner})
                     continue
                 label = param.split("  ", 1)[-1] if "  " in param else param
                 if label.isdigit():

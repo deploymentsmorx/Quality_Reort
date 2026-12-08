@@ -324,16 +324,28 @@ def _incoming_page_cap(kind: str, family: str) -> int:
     return 4
 
 
+def _normalize_banner(text: str) -> str:
+    return re.sub(r"\s+", " ", str(text or "").strip())
+
+
 def _is_section_banner(text: str) -> bool:
-    label = re.sub(r"\s+", " ", str(text or "").strip()).upper()
-    if not label or len(label) > 48:
+    """True for any grey/shaded table heading from the scan (not only FRONT/SIDE VIEW)."""
+    label = _normalize_banner(text)
+    upper = label.upper()
+    if not label or len(label) > 80:
         return False
-    if label in {"FRONT VIEW", "SIDE VIEW", "TOP VIEW", "REAR VIEW", "BOTTOM VIEW", "END VIEW", "DETAIL"}:
+    if upper.startswith("SECTION"):
         return True
-    if label.endswith(" VIEW") and len(label.split()) <= 4:
+    if upper.endswith(" VIEW") or re.search(r"\bVIEW\b", upper):
         return True
-    if label.startswith("DETAIL") and len(label.split()) <= 4:
+    if upper.startswith("DETAIL") or upper.startswith("ZONE ") or upper.startswith("NOTE"):
         return True
+    if upper in {"FRONT VIEW", "SIDE VIEW", "TOP VIEW", "REAR VIEW", "BOTTOM VIEW", "END VIEW", "DETAIL"}:
+        return True
+    # Short all-caps banner with no digits (e.g. ASSEMBLY, WELD CHECK) — still a heading.
+    if len(label) <= 40 and label == label.upper() and not re.search(r"\d", label) and " " in label:
+        if not any(word in upper for word in ("DIMENSION", "FILLET", "ANGLE", "PITCH", "THICK", "DIA", "LENGTH")):
+            return True
     return False
 
 
@@ -343,30 +355,30 @@ def _hits_from_parsed(parsed: dict, measure_keys: list[str]) -> tuple[dict, list
     for item in parsed.get("rows") or []:
         if not isinstance(item, dict):
             continue
-        section = _clean_cell(
+        section = _normalize_banner(
             item.get("section") or item.get("sec") or item.get("banner") or item.get("heading")
         )
         parameter = _clean_cell(item.get("parameter") or item.get("characteristic"))
         code = _clean_cell(item.get("code") or item.get("sno") or item.get("balloon_no") or item.get("sl")).upper()
-        # Grey banner rows (FRONT VIEW / SIDE VIEW) — keep order, no Sr.
-        if section or (_is_section_banner(parameter) and not code) or _is_section_banner(section):
-            banner = section or parameter
-            if _is_section_banner(banner) or section:
-                ordered.append(
-                    {
-                        "code": "",
-                        "section": banner.upper() if banner else "",
-                        "observations": [""] * len(measure_keys),
-                        "remark": "",
-                        "parameter": "",
-                        "specification": "",
-                        "zone": "",
-                        "tolerance": "",
-                        "instrument": "",
-                        "instrument_id": "",
-                    }
-                )
-                continue
+        spec_probe = _clean_cell(item.get("specification") or item.get("nominal"))
+        # Any explicit/heuristic grey banner — keep exact printed text, preserve order.
+        banner = section or (parameter if (not code and not spec_probe and _is_section_banner(parameter)) else "")
+        if section or (banner and _is_section_banner(banner)):
+            ordered.append(
+                {
+                    "code": "",
+                    "section": _normalize_banner(banner or section),
+                    "observations": [""] * len(measure_keys),
+                    "remark": "",
+                    "parameter": "",
+                    "specification": "",
+                    "zone": "",
+                    "tolerance": "",
+                    "instrument": "",
+                    "instrument_id": "",
+                }
+            )
+            continue
         if code and not code.startswith("RM") and code.split()[0].isdigit():
             code = str(int(code.split()[0]))
         direct = [item.get(key) for key in measure_keys]
@@ -376,7 +388,24 @@ def _hits_from_parsed(parsed: dict, measure_keys: list[str]) -> tuple[dict, list
         obs = [_clean_cell(value) for value in obs[: len(measure_keys)]]
         while len(obs) < len(measure_keys):
             obs.append("")
-        spec = _clean_cell(item.get("specification") or item.get("nominal"))
+        # Banner mistyped as a normal row: no Sr, no spec/vals — still keep as heading.
+        if not code and parameter and not spec_probe and not any(obs) and _is_section_banner(parameter):
+            ordered.append(
+                {
+                    "code": "",
+                    "section": _normalize_banner(parameter),
+                    "observations": [""] * len(measure_keys),
+                    "remark": "",
+                    "parameter": "",
+                    "specification": "",
+                    "zone": "",
+                    "tolerance": "",
+                    "instrument": "",
+                    "instrument_id": "",
+                }
+            )
+            continue
+        spec = spec_probe
         zone = _clean_cell(item.get("zone") or item.get("class"))
         hit = {
             "code": code,
@@ -455,13 +484,13 @@ def _apply_incoming_hit(row: dict, hit: dict, measure_keys: list[str]) -> bool:
 
 def _row_from_ocr_hit(hit: dict, page_no: int, sort_index: int, measure_keys: list[str], sheet_no: str = "") -> dict:
     """Build a job row entirely from THIS upload page — no static template keys."""
-    section = str(hit.get("section") or "").strip()
+    section = _normalize_banner(hit.get("section") or "")
     if section:
         row = {
             "page_no": page_no,
-            "work_area": section.upper(),
+            "work_area": section,
             "balloon_no": "SEC",
-            "characteristic": f"SEC  {section.upper()}",
+            "characteristic": f"SEC  {section}",
             "nominal": "",
             "tol_text": "",
             "tol_plus": None,
@@ -527,9 +556,11 @@ def _mechanical_open_prompt(spec: dict, kind: str, family: str, measure_keys: li
         "Sheet No. → sheet_no exactly as printed (e.g. '1 OF 5' or '2 OF 5'), "
         "Lot size → lot_size, Qty. Offered → qty_offered. "
         "Do not leave issue_no / sample_size / sheet_no empty when the cell shows a value. "
-        "Also extract grey SECTION BANNER rows in the table such as FRONT VIEW, SIDE VIEW, TOP VIEW, "
-        "REAR VIEW, DETAIL — these have no Sr number; return them as rows with "
-        "\"section\": \"FRONT VIEW\" (exact banner text) and empty code/parameter/spec. "
+        "Also extract EVERY grey/shaded SECTION BANNER / heading row in the table exactly as printed — "
+        "examples: FRONT VIEW, SIDE VIEW, TOP VIEW, SECTION CI - CI, DETAIL A, ZONE B, etc. "
+        "These have no Sr number; return them in rows order with "
+        "\"section\": \"<exact printed heading text>\" and empty code/parameter/spec. "
+        "Do not invent headings that are not on THIS page; do not drop headings that are on THIS page. "
         "Extract EVERY numbered Sr / CH. NO. row (DIMENSION, FILLET WELD, ANGLE, etc.). "
         "For each numbered row copy: code (Sr), parameter, specification, zone, tolerance, instrument, instrument_id, "
         f"observations (exactly {len(measure_keys)} strings left-to-right for Actual Dimensions; empty if blank), "
@@ -587,7 +618,8 @@ def _incoming_prompt(spec: dict, kind: str, family: str, measure_keys: list[str]
         "Read every header and table field that appears on THIS sheet — computerized typed text OR pen. "
         "CRITICAL: copy Issue No. → issue_no, Sample size → sample_size, Sheet No. → sheet_no (e.g. '1 OF 5') "
         "even when the value is a single digit. "
-        "Also return grey section banners (FRONT VIEW, SIDE VIEW, …) as rows with \"section\": \"FRONT VIEW\". "
+        "Also return EVERY grey section banner exactly as printed "
+        "(FRONT VIEW, SIDE VIEW, SECTION CI - CI, DETAIL A, …) as rows with \"section\": \"<exact text>\". "
         "KEY columns (Parameter, Specification, Zone/Class, Tol, Instrument, Inst ID) and VALUE columns "
         "(Actual Dimension / observations / remarks) must both be copied when present on the sheet. "
         "Match each row to the catalog by code (Sr) first; if Sr is unclear, match Parameter + Specification. "

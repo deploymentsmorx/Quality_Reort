@@ -73,7 +73,7 @@ function build(){{
   h+=`<tr class="hd c"><td class="fill">${{H.part||""}}</td>${{blank(5)}}</tr>`;
   s.rows.forEach(r=>{{
    if(r.sec!==undefined&&r.sec!==null&&String(r.sec).trim()!==""){{
-    h+=`<tr><td class="hd" colspan="14" style="text-align:left;letter-spacing:0.4px">${{String(r.sec).toUpperCase()}}</td></tr>`;
+    h+=`<tr><td class="hd" colspan="14" style="text-align:left;letter-spacing:0.4px">${{String(r.sec)}}</td></tr>`;
     return;
    }}
    h+=`<tr>${{E(r.sl,"c")}}${{E(r.p,"c")}}${{E(r.s,"c")}}${{E(r.z,"c")}}${{E(r.t,"c")}}${{E(r.i,"c")}}${{E(r.id,"c")}}${{samples(r.v)}}${{E(r.rmk||"")}}</tr>`;
