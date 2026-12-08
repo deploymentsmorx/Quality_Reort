@@ -525,6 +525,7 @@ function clearFormatPreview() {
     state.previewUrl = null;
   }
   $("work")?.classList.remove("html-format-mode");
+  document.querySelector(".shell")?.classList.remove("format-wide");
 }
 
 async function refreshFormatPreview() {
@@ -537,9 +538,11 @@ async function refreshFormatPreview() {
   }
   wrap.hidden = false;
   $("work")?.classList.add("html-format-mode");
+  document.querySelector(".shell")?.classList.add("format-wide");
   const title = $("reportFormat").selectedOptions[0]?.textContent || state.formatSpec?.name || "Filled report";
   if ($("formatPreviewTitle")) $("formatPreviewTitle").textContent = title;
   const params = exportDownloadParams();
+  // Always load HTML; template CSS keeps a fixed landscape width so tablet scrolls instead of crushing columns.
   const response = await fetch(`/api/jobs/${state.job.id}/incoming.html?${params.toString()}`, {
     credentials: "include",
   });

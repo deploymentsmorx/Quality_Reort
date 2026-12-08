@@ -221,6 +221,34 @@ aside {
   border: 0;
   background: #eef0f3;
 }
+/* Landscape TATA/etc. must not crush inside tablet sidebars. */
+#work.html-format-mode #formatPreviewWrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+#work.html-format-mode #formatPreview {
+  min-width: 100%;
+  min-height: 78vh;
+}
+.shell.format-wide {
+  grid-template-columns: 180px 1fr !important;
+}
+.shell.format-wide .version-aside {
+  display: none !important;
+}
+@media (max-width: 900px) {
+  .shell,
+  .shell.show-versions,
+  .shell.format-wide { grid-template-columns: 1fr !important; }
+  .shell aside:not(.version-aside) {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .shell.format-wide aside:not(.version-aside) { display: none; }
+  #work.html-format-mode #formatPreview {
+    min-height: 70vh;
+  }
+}
 .readings-editor {
   margin-top: 0.75rem;
   border: 1px solid var(--line);

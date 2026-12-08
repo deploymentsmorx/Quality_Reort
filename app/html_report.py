@@ -253,7 +253,11 @@ def _fill_tata(pack: dict, job: dict, rows: list[dict]) -> dict:
     header["po"] = _sheet(job, "po_number")
     doc = _sheet(job, "doc_number")
     header["irn"] = doc if doc and not doc.upper().startswith("HQA-TMP") else ""
-    header["date"] = _sheet(job, "report_date")
+    date = _sheet(job, "report_date")
+    # Keep Date cell horizontal on tablet — drop clock time when present.
+    if date and " " in date and "/" in date.split(" ", 1)[0]:
+        date = date.split(" ", 1)[0]
+    header["date"] = date
     header["wo"] = _sheet(job, "work_order")
     header["part"] = _sheet(job, "serial_number")
     header["issue"] = _sheet(job, "revision")

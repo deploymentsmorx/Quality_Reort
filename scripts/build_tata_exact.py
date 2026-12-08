@@ -16,7 +16,7 @@ HTML = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name
 *,*:before,*:after{{box-sizing:inherit}}
 body{{margin:0;background:var(--bg);font:10.5px/1.2 Arial,Helvetica,sans-serif;color:var(--ink)}}
 .bar{{padding:10px 16px;font-size:13px;display:flex;gap:10px;align-items:center;color:#ccc;background:#2a2d33}}.bar button{{padding:6px 12px;cursor:pointer}}
-.sheet{{background:var(--paper);color:var(--ink);margin:8px auto;padding:8px 10px 6px;max-width:1280px;overflow-x:auto;border:1px solid #999}}
+.sheet{{background:var(--paper);color:var(--ink);margin:8px auto;padding:8px 10px 6px;width:1280px;max-width:none;min-width:1280px;overflow:visible;border:1px solid #999}}
 /* Table brand (not flex) so Android WebView + PDF keep logo on the RIGHT */
 .brand{{width:100%;border-collapse:collapse;margin:0 0 6px;table-layout:fixed}}
 .brand td{{border:0 !important;padding:2px 4px;vertical-align:middle;background:transparent}}
@@ -24,15 +24,16 @@ body{{margin:0;background:var(--bg);font:10.5px/1.2 Arial,Helvetica,sans-serif;c
 .brand td.right{{width:30%;text-align:right}}
 .brand .wordmark{{height:28px;width:auto;max-width:100%;display:inline-block}}
 .brand .logo{{height:52px;width:auto;display:inline-block}}
-table.data{{border-collapse:collapse;width:100%;table-layout:fixed}}
-table.data td,table.data th{{border:1px solid #111;padding:2px 4px;vertical-align:middle;word-wrap:break-word}}
+table.data{{border-collapse:collapse;width:100%;min-width:1260px;table-layout:fixed}}
+table.data td,table.data th{{border:1px solid #111;padding:2px 4px;vertical-align:middle;word-wrap:break-word;overflow-wrap:anywhere;white-space:normal;writing-mode:horizontal-tb;text-orientation:mixed}}
 .c{{text-align:center}}.lab{{background:var(--lab);font-weight:600}}.hd{{background:var(--hd);font-weight:700}}.fill{{color:#0a2a9c;font-family:"Comic Sans MS","Segoe Print",cursive;text-align:center}}
 .ft td{{height:38px;vertical-align:top}}.ttl{{text-align:center;font-weight:700;font-size:16px;background:var(--hd);letter-spacing:0.2px}}
 .foot{{width:100%;border-collapse:collapse;margin-top:5px;font-size:10px}}
 .foot td{{border:0 !important;padding:2px 0;background:transparent}}
 .foot .mid{{font-style:italic;text-align:center}}
 .foot .right{{text-align:right}}
-@media print{{body{{background:#fff}}.bar{{display:none}}.sheet{{margin:0;border:0;max-width:none;padding:0;page-break-after:always}}@page{{size:A4 landscape;margin:6mm}}}}
+#root{{overflow-x:auto;-webkit-overflow-scrolling:touch}}
+@media print{{body{{background:#fff}}.bar{{display:none}}.sheet{{margin:0;border:0;max-width:none;width:auto;min-width:0;padding:0;page-break-after:always}}@page{{size:A4 landscape;margin:6mm}}}}
 </style></head><body><div class="bar"><b>TATA Advance System – Inspection Report Mechanical</b><span>Exact Word / HQA-TMP12-v3.0</span><button onclick="window.print()">Print / Save PDF</button></div><div id="root" contenteditable="true" spellcheck="false"></div>
 <script>
 const WM="data:image/png;base64,{WM}";
