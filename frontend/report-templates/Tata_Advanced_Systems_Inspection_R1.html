@@ -60,7 +60,8 @@ function build(){
   h+=`<tr class="hd c"><td class="fill">${H.part||""}</td>${blank(5)}</tr>`;
   s.rows.forEach(r=>{
    if(r.sec!==undefined&&r.sec!==null&&String(r.sec).trim()!==""){
-    h+=`<tr><td class="hd" colspan="14" style="text-align:left;letter-spacing:0.4px">${String(r.sec)}</td></tr>`;
+    // Banner sits centered under Parameters + Specification only (Word HQA-TMP12 layout).
+    h+=`<tr><td></td><td colspan="2" class="c" style="font-weight:700;letter-spacing:0.3px" contenteditable>${String(r.sec)}</td>${blank(11)}</tr>`;
     return;
    }
    h+=`<tr>${E(r.sl,"c")}${E(r.p,"c")}${E(r.s,"c")}${E(r.z,"c")}${E(r.t,"c")}${E(r.i,"c")}${E(r.id,"c")}${samples(r.v)}${E(r.rmk||"")}</tr>`;
