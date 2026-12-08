@@ -28,7 +28,7 @@ const LG="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMwAAAClCAIAAACfu4U3AABB
 // Exact blank Word form (Inspection Report Template.docx / HQA-TMP12-v3.0).
 // Location is printed on the blank form; every fillable value starts empty until a scan is uploaded.
 const blankRow=(sl)=>({"sl":String(sl),"p":"","s":"","z":"","t":"","i":"","id":"","v":["","","","","",""],"rmk":""});
-const H={loc:"ECity/Vemagal",supplier:"",drg:"",desc:"",raw:"",fin:"",qty:"",lot:"",issue:"",sample:"",po:"",proj:"",heat:"",test:"",stage:"",irn:"",date:"",prev:"",wo:"",route:"",part:"",visual:""};
+const H={loc:"ECity/Vemagal",supplier:"",drg:"",desc:"",raw:"",fin:"",qty:"",lot:"",issue:"",sample:"",po:"",proj:"",heat:"",test:"",stage:"",irn:"",date:"",prev:"",wo:"",route:"",part:"",visual:"",sheet:""};
 let SHEETS=[
 {rows:Array.from({length:12},(_,i)=>blankRow(i+1))},
 {rows:Array.from({length:18},(_,i)=>blankRow(i+13))}
@@ -49,16 +49,22 @@ function build(){
    // Align Project No. under Sample size / Lot size (cols 8-10); W.O under Previous FAI / Date (cols 11-14).
    h+=`<tr><td class="lab" colspan="2">Description :</td><td colspan="3" contenteditable>${H.desc}</td><td class="lab">PO No:</td><td contenteditable>${H.po}</td><td class="lab" colspan="2">Project No.</td><td contenteditable>${H.proj}</td><td class="lab" colspan="3">W.O/ Receipt No.:</td><td contenteditable>${H.wo}</td></tr>`;
    h+=`<tr><td class="lab" colspan="2">Raw Material:</td><td colspan="3" contenteditable>${H.raw}</td><td class="lab">Heat No.:</td><td colspan="4" contenteditable>${H.heat}</td><td class="lab" colspan="3">Route Card No:</td><td contenteditable>${H.route}</td></tr>`;
-   h+=`<tr><td class="lab" colspan="2">Finishing</td><td colspan="3" contenteditable>${H.fin}</td><td class="lab">Test Reports</td><td colspan="4" contenteditable>${H.test}</td><td class="lab" colspan="3">Sheet No.:</td><td contenteditable>${k+1} OF ${total}</td></tr>`;
+   h+=`<tr><td class="lab" colspan="2">Finishing</td><td colspan="3" contenteditable>${H.fin}</td><td class="lab">Test Reports</td><td colspan="4" contenteditable>${H.test}</td><td class="lab" colspan="3">Sheet No.:</td><td contenteditable>${s.sheet_no||H.sheet||((k+1)+" OF "+total)}</td></tr>`;
    h+=`<tr><td colspan="2"></td><td colspan="3"></td><td class="lab">Stage</td><td colspan="4" contenteditable>${H.stage}</td><td class="lab" colspan="3">Part Serial No.:</td><td class="fill" contenteditable>${H.part}</td></tr>`;
    h+=`<tr>${blank(14)}</tr>`;
   }else{
    h+=`<tr><td class="ttl" colspan="14">INSPECTION REPORT - Additional Sheet</td></tr>`;
-   h+=`<tr><td class="lab" colspan="2">Part/Drg. No :</td><td colspan="3" contenteditable>${H.drg}</td><td class="lab">Description :</td><td colspan="3" contenteditable>${H.desc}</td><td class="lab" colspan="2">Inspection Report No.</td><td colspan="2" class="fill" contenteditable>${H.irn}</td><td contenteditable>Sheet:  ${k+1} of ${total}</td></tr>`;
+   h+=`<tr><td class="lab" colspan="2">Part/Drg. No :</td><td colspan="3" contenteditable>${H.drg}</td><td class="lab">Description :</td><td colspan="3" contenteditable>${H.desc}</td><td class="lab" colspan="2">Inspection Report No.</td><td colspan="2" class="fill" contenteditable>${H.irn}</td><td contenteditable>Sheet:  ${s.sheet_no||((k+1)+" of "+total)}</td></tr>`;
   }
   h+=`<tr class="hd c"><td rowspan="2">SR / CH. NO.</td><td rowspan="2">Parameters</td><td rowspan="2">Specification</td><td rowspan="2">Zone</td><td rowspan="2">Tol.</td><td rowspan="2">Instrument/ Jig/Fixture</td><td rowspan="2">Inst. ID No</td><td colspan="6">Part SR. No.  &amp;  Actual Dimensions</td><td rowspan="2">Remarks</td></tr>`;
   h+=`<tr class="hd c"><td class="fill">${H.part||""}</td>${blank(5)}</tr>`;
-  s.rows.forEach(r=>{h+=`<tr>${E(r.sl,"c")}${E(r.p,"c")}${E(r.s,"c")}${E(r.z,"c")}${E(r.t,"c")}${E(r.i,"c")}${E(r.id,"c")}${samples(r.v)}${E(r.rmk||"")}</tr>`;});
+  s.rows.forEach(r=>{
+   if(r.sec!==undefined&&r.sec!==null&&String(r.sec).trim()!==""){
+    h+=`<tr><td class="hd" colspan="14" style="text-align:left;letter-spacing:0.4px">${String(r.sec).toUpperCase()}</td></tr>`;
+    return;
+   }
+   h+=`<tr>${E(r.sl,"c")}${E(r.p,"c")}${E(r.s,"c")}${E(r.z,"c")}${E(r.t,"c")}${E(r.i,"c")}${E(r.id,"c")}${samples(r.v)}${E(r.rmk||"")}</tr>`;
+  });
   if(k===0){
    h+=`<tr><td colspan="14" contenteditable>Visual Inspection : ${H.visual||""}</td></tr>`;
    h+=`<tr><td colspan="5" contenteditable>Inspected Quantity:</td><td colspan="4" contenteditable>Accepted:</td><td colspan="5" contenteditable>Rejected:</td></tr>`;

@@ -324,13 +324,49 @@ def _incoming_page_cap(kind: str, family: str) -> int:
     return 4
 
 
+def _is_section_banner(text: str) -> bool:
+    label = re.sub(r"\s+", " ", str(text or "").strip()).upper()
+    if not label or len(label) > 48:
+        return False
+    if label in {"FRONT VIEW", "SIDE VIEW", "TOP VIEW", "REAR VIEW", "BOTTOM VIEW", "END VIEW", "DETAIL"}:
+        return True
+    if label.endswith(" VIEW") and len(label.split()) <= 4:
+        return True
+    if label.startswith("DETAIL") and len(label.split()) <= 4:
+        return True
+    return False
+
+
 def _hits_from_parsed(parsed: dict, measure_keys: list[str]) -> tuple[dict, list[dict]]:
     by_code: dict[str, dict] = {}
     ordered: list[dict] = []
     for item in parsed.get("rows") or []:
         if not isinstance(item, dict):
             continue
+        section = _clean_cell(
+            item.get("section") or item.get("sec") or item.get("banner") or item.get("heading")
+        )
+        parameter = _clean_cell(item.get("parameter") or item.get("characteristic"))
         code = _clean_cell(item.get("code") or item.get("sno") or item.get("balloon_no") or item.get("sl")).upper()
+        # Grey banner rows (FRONT VIEW / SIDE VIEW) — keep order, no Sr.
+        if section or (_is_section_banner(parameter) and not code) or _is_section_banner(section):
+            banner = section or parameter
+            if _is_section_banner(banner) or section:
+                ordered.append(
+                    {
+                        "code": "",
+                        "section": banner.upper() if banner else "",
+                        "observations": [""] * len(measure_keys),
+                        "remark": "",
+                        "parameter": "",
+                        "specification": "",
+                        "zone": "",
+                        "tolerance": "",
+                        "instrument": "",
+                        "instrument_id": "",
+                    }
+                )
+                continue
         if code and not code.startswith("RM") and code.split()[0].isdigit():
             code = str(int(code.split()[0]))
         direct = [item.get(key) for key in measure_keys]
@@ -340,11 +376,11 @@ def _hits_from_parsed(parsed: dict, measure_keys: list[str]) -> tuple[dict, list
         obs = [_clean_cell(value) for value in obs[: len(measure_keys)]]
         while len(obs) < len(measure_keys):
             obs.append("")
-        parameter = _clean_cell(item.get("parameter") or item.get("characteristic"))
         spec = _clean_cell(item.get("specification") or item.get("nominal"))
         zone = _clean_cell(item.get("zone") or item.get("class"))
         hit = {
             "code": code,
+            "section": "",
             "observations": obs,
             "remark": _clean_cell(item.get("remark") or item.get("remarks") or item.get("result")),
             "parameter": parameter,
@@ -417,8 +453,33 @@ def _apply_incoming_hit(row: dict, hit: dict, measure_keys: list[str]) -> bool:
     return touched
 
 
-def _row_from_ocr_hit(hit: dict, page_no: int, sort_index: int, measure_keys: list[str]) -> dict:
+def _row_from_ocr_hit(hit: dict, page_no: int, sort_index: int, measure_keys: list[str], sheet_no: str = "") -> dict:
     """Build a job row entirely from THIS upload page — no static template keys."""
+    section = str(hit.get("section") or "").strip()
+    if section:
+        row = {
+            "page_no": page_no,
+            "work_area": section.upper(),
+            "balloon_no": "SEC",
+            "characteristic": f"SEC  {section.upper()}",
+            "nominal": "",
+            "tol_text": "",
+            "tol_plus": None,
+            "tol_minus": None,
+            "unit": "",
+            "instrument": "",
+            "instrument_id": "",
+            "sheet_result": "",
+            "ocr_note": sheet_no or "",
+            "sort_index": sort_index,
+            "m1_confident": True,
+            "m2_confident": True,
+            "m1_source": "ocr",
+            "m2_source": "ocr",
+        }
+        for index in range(10):
+            row[f"m{index + 1}"] = ""
+        return row
     code = str(hit.get("code") or "").strip()
     param = str(hit.get("parameter") or "").strip()
     label = _param_label(param) if param else ""
@@ -438,7 +499,7 @@ def _row_from_ocr_hit(hit: dict, page_no: int, sort_index: int, measure_keys: li
         "instrument": str(hit.get("instrument") or "").strip(),
         "instrument_id": str(hit.get("instrument_id") or "").strip(),
         "sheet_result": str(hit.get("remark") or "").strip(),
-        "ocr_note": "",
+        "ocr_note": sheet_no or "",
         "sort_index": sort_index,
         "m1_confident": True,
         "m2_confident": True,
@@ -460,9 +521,17 @@ def _mechanical_open_prompt(spec: dict, kind: str, family: str, measure_keys: li
     return (
         f"This is page {page_no} of {total_pages} of a photographed {title}. It may be rotated. "
         "Do NOT use any remembered part numbers or sample rows. Read ONLY what is printed or written on THIS page. "
-        "Header fields may be computerized or pen. "
-        "Extract EVERY table row that has an Sr / CH. NO. on this page, including DIMENSION, FILLET WELD, ANGLE, and section title rows. "
-        "For each row copy: code (Sr), parameter, specification, zone, tolerance, instrument, instrument_id, "
+        "Header fields may be computerized or pen — copy every filled header cell. "
+        "CRITICAL header cells (often single digits or short text — still copy them): "
+        "Issue No. → issue_no (e.g. 1 or 01), Sample size → sample_size (e.g. 1 or 10), "
+        "Sheet No. → sheet_no exactly as printed (e.g. '1 OF 5' or '2 OF 5'), "
+        "Lot size → lot_size, Qty. Offered → qty_offered. "
+        "Do not leave issue_no / sample_size / sheet_no empty when the cell shows a value. "
+        "Also extract grey SECTION BANNER rows in the table such as FRONT VIEW, SIDE VIEW, TOP VIEW, "
+        "REAR VIEW, DETAIL — these have no Sr number; return them as rows with "
+        "\"section\": \"FRONT VIEW\" (exact banner text) and empty code/parameter/spec. "
+        "Extract EVERY numbered Sr / CH. NO. row (DIMENSION, FILLET WELD, ANGLE, etc.). "
+        "For each numbered row copy: code (Sr), parameter, specification, zone, tolerance, instrument, instrument_id, "
         f"observations (exactly {len(measure_keys)} strings left-to-right for Actual Dimensions; empty if blank), "
         "and remark. Actual values may be handwritten pen or typed. "
         "Return ONLY JSON with keys: part_number, part_name, part_drawing_no, description, rev_no, issue_no, "
@@ -516,6 +585,9 @@ def _incoming_prompt(spec: dict, kind: str, family: str, measure_keys: list[str]
         "Do not keep values from memory of another sheet. "
         "Template layout is fixed, but THIS upload fully replaces the previous fill. "
         "Read every header and table field that appears on THIS sheet — computerized typed text OR pen. "
+        "CRITICAL: copy Issue No. → issue_no, Sample size → sample_size, Sheet No. → sheet_no (e.g. '1 OF 5') "
+        "even when the value is a single digit. "
+        "Also return grey section banners (FRONT VIEW, SIDE VIEW, …) as rows with \"section\": \"FRONT VIEW\". "
         "KEY columns (Parameter, Specification, Zone/Class, Tol, Instrument, Inst ID) and VALUE columns "
         "(Actual Dimension / observations / remarks) must both be copied when present on the sheet. "
         "Match each row to the catalog by code (Sr) first; if Sr is unclear, match Parameter + Specification. "
@@ -785,17 +857,26 @@ def read_incoming(payload: bytes, filename: str, kind: str) -> dict:
             parsed = _parse_json(_message_text(message))
             if page_no == 1 or not parsed_meta:
                 parsed_meta = parsed
+            else:
+                # Fill header gaps from later pages only when page 1 left them blank.
+                for key, value in (parsed or {}).items():
+                    if key == "rows":
+                        continue
+                    if value and not parsed_meta.get(key):
+                        parsed_meta[key] = value
+            page_sheet = _clean_cell(parsed.get("sheet_no") or parsed.get("sheet") or "")
             _page_by_code, page_ordered = _hits_from_parsed(parsed, measure_keys)
             for hit in page_ordered:
+                is_section = bool(str(hit.get("section") or "").strip())
                 has_key = any(
                     str(hit.get(field) or "").strip()
                     for field in ("parameter", "specification", "zone", "tolerance", "instrument", "instrument_id")
                 )
                 has_val = any(str(v or "").strip() for v in (hit.get("observations") or []))
                 has_code = str(hit.get("code") or "").strip()
-                if not (has_key or has_val or has_code):
+                if not (is_section or has_key or has_val or has_code):
                     continue
-                built.append(_row_from_ocr_hit(hit, page_no, len(built), measure_keys))
+                built.append(_row_from_ocr_hit(hit, page_no, len(built), measure_keys, page_sheet))
         base = built
         filled = sum(1 for row in base if any(str(row.get(k) or "").strip() for k in measure_keys))
         parsed = parsed_meta or {}
@@ -871,13 +952,24 @@ def read_incoming(payload: bytes, filename: str, kind: str) -> dict:
     irn = _clean_cell(parsed.get("inspection_report_no") or parsed.get("doc_number"))
     if irn.upper().startswith("HQA-TMP"):
         irn = ""
+    issue = _clean_cell(
+        parsed.get("issue_no")
+        or parsed.get("issue")
+        or parsed.get("issue_number")
+        or parsed.get("rev_no")
+        or parsed.get("revision")
+    )
+    sample = _clean_cell(
+        parsed.get("sample_size") or parsed.get("sample") or parsed.get("sample_qty")
+    )
+    sheet_no = _clean_cell(parsed.get("sheet_no") or parsed.get("sheet") or parsed.get("sheet_number"))
     meta = {
         # Prefer THIS sheet's header (printed or pen). Fall back to template only if blank.
         "part_number": part_number,
         "part_name": part_name,
         "drawing_number": part_number,
         "lot_size": _clean_cell(parsed.get("lot_size") or parsed.get("lot_no")),
-        "revision": _clean_cell(parsed.get("issue_no") or parsed.get("rev_no")),
+        "revision": issue,
         "customer": _clean_cell(parsed.get("customer_name")),
         "supplier_name": _clean_cell(parsed.get("supplier_name")),
         "company_name": _clean_cell(parsed.get("location")),
@@ -885,10 +977,10 @@ def read_incoming(payload: bytes, filename: str, kind: str) -> dict:
             _clean_cell(parsed.get("report_date") or parsed.get("date")), fill_missing=True
         ),
         "serial_number": _clean_cell(parsed.get("serial_number") or parsed.get("part_serial_no")),
-        "po_number": _clean_cell(parsed.get("po_no")),
+        "po_number": _clean_cell(parsed.get("po_no") or parsed.get("po_number")),
         "grn_number": _clean_cell(parsed.get("grn_no") or parsed.get("route_card_no")),
-        "sample_size": _clean_cell(parsed.get("sample_size")),
-        "mass": _clean_cell(parsed.get("qty_offered") or parsed.get("mass")),
+        "sample_size": sample,
+        "mass": _clean_cell(parsed.get("qty_offered") or parsed.get("mass") or parsed.get("qty")),
         "doc_number": irn,
         "material": _clean_cell(parsed.get("raw_material") or parsed.get("material")),
         "finish_treatment": _clean_cell(parsed.get("finishing") or parsed.get("finish_treatment")),
@@ -904,6 +996,7 @@ def read_incoming(payload: bytes, filename: str, kind: str) -> dict:
         "inspection_result": _clean_cell(parsed.get("result")),
         "prepared_by": _clean_cell(parsed.get("prepared_by")),
         "approved_by": _clean_cell(parsed.get("approved_by")),
+        "sheet_no": sheet_no,
         "report_format": kind,
     }
     return {"rows": base, "meta": meta, "filled": filled, "pages": len(images)}

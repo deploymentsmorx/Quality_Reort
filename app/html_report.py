@@ -48,12 +48,7 @@ def _job(job) -> dict:
         "test_reports": getattr(job, "test_reports", "") or "",
         "previous_fai": getattr(job, "previous_fai", "") or "",
         "visual_inspection": getattr(job, "visual_inspection", "") or "",
-        "lot_size": getattr(job, "lot_size", "") or "",
-        "sample_size": getattr(job, "sample_size", "") or "",
-        "po_number": getattr(job, "po_number", "") or "",
-        "grn_number": getattr(job, "grn_number", "") or "",
-        "supplier_name": getattr(job, "supplier_name", "") or "",
-        "serial_number": getattr(job, "serial_number", "") or "",
+        "sheet_no": getattr(job, "sheet_no", "") or "",
     }
 
 
@@ -268,6 +263,7 @@ def _fill_tata(pack: dict, job: dict, rows: list[dict]) -> dict:
     header["test"] = _sheet(job, "test_reports")
     header["prev"] = _sheet(job, "previous_fai")
     header["visual"] = _sheet(job, "visual_inspection")
+    header["sheet"] = _sheet(job, "sheet_no")
 
     # Build one output sheet per uploaded page from THIS scan only (no static Pitch/part rows).
     by_page: dict[int, list[dict]] = {}
@@ -283,11 +279,27 @@ def _fill_tata(pack: dict, job: dict, rows: list[dict]) -> dict:
                 item["p"] = item["s"] = item["z"] = item["t"] = item["i"] = item["id"] = ""
                 item["v"] = ["", "", "", "", "", ""]
                 item["rmk"] = ""
+                item.pop("sec", None)
     else:
+        total_pages = len(by_page)
         for page in sorted(by_page):
             sheet_rows = []
+            page_sheet = ""
             for hit in by_page[page]:
+                note = _text(hit, "ocr_note")
+                if note and ("OF" in note.upper() or "of" in note) and not page_sheet:
+                    page_sheet = note
+                balloon = _text(hit, "balloon_no").upper()
                 param = _text(hit, "characteristic")
+                area = _text(hit, "work_area")
+                # Section banners: FRONT VIEW / SIDE VIEW (stored as SEC rows).
+                if balloon == "SEC" or param.upper().startswith("SEC  "):
+                    banner = param.split("  ", 1)[-1].strip() if "  " in param else (area or param)
+                    if banner.upper().startswith("SEC"):
+                        banner = banner.split(None, 1)[-1] if " " in banner else banner
+                    if banner:
+                        sheet_rows.append({"sec": banner.upper()})
+                    continue
                 label = param.split("  ", 1)[-1] if "  " in param else param
                 if label.isdigit():
                     label = ""
@@ -296,7 +308,7 @@ def _fill_tata(pack: dict, job: dict, rows: list[dict]) -> dict:
                     vals.append("")
                 sheet_rows.append(
                     {
-                        "sl": _text(hit, "balloon_no") or str(len(sheet_rows) + 1),
+                        "sl": balloon if balloon != "SEC" else "",
                         "p": label,
                         "s": _text(hit, "nominal"),
                         "z": _text(hit, "unit"),
@@ -304,10 +316,14 @@ def _fill_tata(pack: dict, job: dict, rows: list[dict]) -> dict:
                         "i": _text(hit, "instrument"),
                         "id": _text(hit, "instrument_id"),
                         "v": vals[:6],
-                        "rmk": _text(hit, "sheet_result") or _text(hit, "ocr_note"),
+                        "rmk": _text(hit, "sheet_result"),
                     }
                 )
-            sheets.append({"rows": sheet_rows})
+            if not page_sheet:
+                page_sheet = header.get("sheet") or f"{page} OF {total_pages}"
+            if page == sorted(by_page)[0] and not header.get("sheet"):
+                header["sheet"] = page_sheet
+            sheets.append({"rows": sheet_rows, "sheet_no": page_sheet})
     sheets = _prune_tata_sheets(sheets)
     return {"header": header, "sheets": sheets}
 
