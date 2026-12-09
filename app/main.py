@@ -1222,10 +1222,14 @@ def _export_response(kind: str, job_id: int, scope: str, page: int | None, work_
                 ) from exc
             except Exception as exc:
                 raise HTTPException(status_code=500, detail=f"Could not build report: {exc}") from exc
+            # inline — must display in the preview iframe (attachment makes APK/PC download on Refresh).
             return Response(
                 content,
                 media_type="text/html; charset=utf-8",
-                headers={"Content-Disposition": f'attachment; filename="{_ascii_download_name(name_base, "html")}"'},
+                headers={
+                    "Content-Disposition": f'inline; filename="{_ascii_download_name(name_base, "html")}"',
+                    "Cache-Control": "no-store",
+                },
             )
         try:
             if kind == "incoming.pdf":

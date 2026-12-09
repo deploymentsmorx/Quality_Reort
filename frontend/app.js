@@ -574,7 +574,8 @@ async function refreshFormatPreview() {
   const title = $("reportFormat").selectedOptions[0]?.textContent || state.formatSpec?.name || "Filled report";
   if ($("formatPreviewTitle")) $("formatPreviewTitle").textContent = title;
   const params = exportDownloadParams();
-  // Always load HTML; template CSS keeps a fixed landscape width so tablet scrolls instead of crushing columns.
+  // Fetch HTML then show as blob URL — never navigate the iframe to an export URL
+  // (APK DownloadManager treats those as downloads).
   const response = await fetch(`/api/jobs/${state.job.id}/incoming.html?${params.toString()}`, {
     credentials: "include",
   });
@@ -588,15 +589,12 @@ async function refreshFormatPreview() {
     }
     throw new Error(message || "Could not build filled format.");
   }
-  // Same-origin HTML URL (not blob) — Android WebView keeps layout/alignment like desktop.
-  if (state.previewUrl) {
-    URL.revokeObjectURL(state.previewUrl);
-    state.previewUrl = null;
-  }
-  const stamp = `_preview=${Date.now()}`;
-  const htmlUrl = `/api/jobs/${state.job.id}/incoming.html?${params.toString()}&${stamp}`;
+  const html = await response.text();
+  const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+  if (state.previewUrl) URL.revokeObjectURL(state.previewUrl);
+  state.previewUrl = URL.createObjectURL(blob);
   wirePreviewPrintBridge(frame);
-  frame.src = htmlUrl;
+  frame.src = state.previewUrl;
 }
 
 function showWork(hasJob) {

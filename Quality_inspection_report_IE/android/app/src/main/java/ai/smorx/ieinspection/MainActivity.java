@@ -107,6 +107,18 @@ public class MainActivity extends Activity {
         webView.setDownloadListener(new DownloadListener() {
             @Override
             public void onDownloadStart(String url, String userAgent, String contentDisposition, String mimeType, long contentLength) {
+                String lower = (url == null ? "" : url).toLowerCase();
+                String disp = contentDisposition == null ? "" : contentDisposition.toLowerCase();
+                String mime = mimeType == null ? "" : mimeType.toLowerCase();
+                // Never treat HTML preview as a file download (Refresh / iframe loads).
+                if (mime.contains("text/html") || lower.contains("incoming.html") || disp.contains("inline")) {
+                    return;
+                }
+                if (!(lower.contains(".pdf") || lower.contains(".xlsx") || lower.contains("/export/")
+                        || mime.contains("pdf") || mime.contains("sheet") || mime.contains("excel")
+                        || disp.contains("attachment"))) {
+                    return;
+                }
                 enqueueDownload(url, contentDisposition, mimeType);
             }
         });
