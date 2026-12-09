@@ -597,7 +597,13 @@ def _inject_pdf_styles(html: str, kind: str) -> str:
     """Do not override template colours/fonts — only hide the edit bar for PDF."""
     landscape = kind in {"tata_mechanical", "pooja_mechanical", "ie_mechanical", "tld_mini_gse2"}
     page = "A4 landscape" if landscape else "A4"
-    sheet = ".sheet { max-width: none !important; width: 100% !important; margin: 0 auto !important; }" if landscape else ""
+    sheet = (
+        ".sheet { max-width: none !important; width: 100% !important; min-width: 0 !important; "
+        "margin: 0 auto !important; page-break-after: always !important; page-break-inside: avoid !important; "
+        "break-after: page !important; break-inside: avoid !important; }"
+        if landscape
+        else ".sheet { page-break-after: always !important; page-break-inside: avoid !important; }"
+    )
     brand = ""
     if kind == "tata_mechanical":
         brand = """
@@ -607,6 +613,7 @@ def _inject_pdf_styles(html: str, kind: str) -> str:
 .brand td.right { width: 30% !important; text-align: right !important; }
 .brand .wordmark { height: 26px !important; max-width: 100% !important; }
 .brand .logo { height: 48px !important; }
+table.data { min-width: 0 !important; width: 100% !important; }
 """
     patch = f"""
 <style id="ie-pdf-fit">
@@ -614,7 +621,7 @@ def _inject_pdf_styles(html: str, kind: str) -> str:
 body {{ background: #fff !important; }}
 {sheet}
 {brand}
-@page {{ size: {page}; margin: 8mm; }}
+@page {{ size: {page}; margin: 6mm; }}
 </style>
 """
     if "</head>" in html:
@@ -630,13 +637,94 @@ def _pdf_page_rect(kind: str):
         full = fitz.paper_rect("a4-l")
     else:
         full = fitz.paper_rect("a4")
-    inset = 12
+    inset = 10
     content = full + (inset, inset, -inset, -inset)
     return full, content
 
 
+def _extract_sheet_blocks(html: str) -> list[str]:
+    """Each filled .sheet div is one logical page (same split as Excel tabs).
+
+    Sheets may contain nested divs (e.g. .brand), so match by depth, not first </div>.
+    """
+    blocks: list[str] = []
+    lower = html.lower()
+    start_tag = 'class="sheet"'
+    pos = 0
+    while True:
+        idx = lower.find(start_tag, pos)
+        if idx < 0:
+            break
+        open_lt = html.rfind("<", 0, idx)
+        if open_lt < 0 or not html[open_lt : idx + 1].lower().startswith("<div"):
+            pos = idx + len(start_tag)
+            continue
+        i = open_lt
+        depth = 0
+        while i < len(html):
+            if html[i] != "<":
+                i += 1
+                continue
+            chunk = html[i : i + 6].lower()
+            if chunk.startswith("<div") and (len(html) == i + 4 or html[i + 4] in " \t\n\r/>"):
+                depth += 1
+                gt = html.find(">", i)
+                i = len(html) if gt < 0 else gt + 1
+                continue
+            if chunk.startswith("</div"):
+                depth -= 1
+                gt = html.find(">", i)
+                end = len(html) if gt < 0 else gt + 1
+                if depth == 0:
+                    blocks.append(html[open_lt:end])
+                    pos = end
+                    break
+                i = end
+                continue
+            gt = html.find(">", i)
+            i = len(html) if gt < 0 else gt + 1
+        else:
+            break
+    return [block for block in blocks if block.strip()]
+
+
+def _pdf_css_from_html(html: str) -> str:
+    chunks = re.findall(r"<style[^>]*>([\s\S]*?)</style>", html, flags=re.I)
+    return "\n".join(chunks)
+
+
+def _pdf_one_sheet_per_page(html: str, kind: str) -> bytes:
+    """One PDF page per report sheet — never split a sheet across two pages."""
+    import pymupdf as fitz
+
+    sheets = _extract_sheet_blocks(html)
+    if not sheets:
+        raise ValueError("No .sheet blocks found for page-wise PDF.")
+    css = _pdf_css_from_html(html)
+    page_rect, content_rect = _pdf_page_rect(kind)
+    fit_css = (
+        css
+        + """
+.bar { display: none !important; }
+.sheet { width: 100% !important; min-width: 0 !important; max-width: none !important;
+  margin: 0 !important; border: 0 !important; padding: 2px !important; page-break-after: avoid !important; }
+table.data { min-width: 0 !important; width: 100% !important; }
+body { margin: 0 !important; background: #fff !important; }
+"""
+    )
+    doc = fitz.open()
+    try:
+        for block in sheets:
+            page = doc.new_page(width=page_rect.width, height=page_rect.height)
+            # scale_low=0 lets the whole sheet shrink to fit one landscape page.
+            page.insert_htmlbox(content_rect, block, css=fit_css, scale_low=0)
+        return doc.tobytes()
+    finally:
+        doc.close()
+
+
 def _story_pdf_from_html(html: str, kind: str) -> bytes:
-    """Paginated PDF on the correct paper size (convert_to_pdf often clips wide Metso sheets)."""
+    """Fallback continuous Story pagination (may split sheets). Prefer _pdf_one_sheet_per_page."""
     import io
 
     import pymupdf as fitz
@@ -660,7 +748,7 @@ def _story_pdf_from_html(html: str, kind: str) -> bytes:
 
 
 def build_incoming_pdf(job, rows: list[dict]) -> bytes:
-    """PDF from the same filled HTML as the template (dynamic pages, fixed columns)."""
+    """PDF from the same filled HTML as the template — one PDF page per sheet/tab."""
     import logging
 
     import pymupdf as fitz
@@ -668,6 +756,13 @@ def build_incoming_pdf(job, rows: list[dict]) -> bytes:
     meta = _job(job)
     kind = meta.get("report_format") or ""
     html_str = _inject_pdf_styles(build_incoming_html(job, rows).decode("utf-8"), kind)
+    try:
+        pdf = _pdf_one_sheet_per_page(html_str, kind)
+        if pdf and len(pdf) > 200:
+            return pdf
+    except Exception as exc:
+        logging.getLogger(__name__).warning("PDF one-sheet-per-page failed (%s): %s", kind, exc)
+
     try:
         pdf = _story_pdf_from_html(html_str, kind)
         if pdf and len(pdf) > 200:
