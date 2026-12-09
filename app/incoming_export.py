@@ -10,7 +10,17 @@ from openpyxl.utils import get_column_letter
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import ParagraphStyle
-from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.lib.units import mm
+from reportlab.platypus import (
+    Image as RLImage,
+    KeepInFrame,
+    PageBreak,
+    Paragraph,
+    SimpleDocTemplate,
+    Spacer,
+    Table,
+    TableStyle,
+)
 
 from app.incoming_formats import FORMATS, observation_keys, observation_labels
 
@@ -622,6 +632,390 @@ def _tata_exact_xlsx(meta: dict, spec: dict, by_page: dict[int, list[dict]], key
     return buffer.getvalue()
 
 
+def _esc(text) -> str:
+    return (str(text or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")) or "&nbsp;"
+
+
+def _tata_exact_pdf(meta: dict, spec: dict, by_page: dict[int, list[dict]], keys: list[str], total: int) -> bytes:
+    """Landscape A4 PDF matching Excel tabs: page-1 full header, page-2+ Additional Sheet."""
+    buffer = io.BytesIO()
+    page_w, page_h = landscape(A4)
+    margin = 6 * mm
+    usable = page_w - 2 * margin
+    frame_h = page_h - 2 * margin
+    doc = SimpleDocTemplate(
+        buffer,
+        pagesize=landscape(A4),
+        leftMargin=margin,
+        rightMargin=margin,
+        topMargin=margin,
+        bottomMargin=margin,
+    )
+
+    lab_bg = colors.HexColor("#ECECEC")
+    hd_bg = colors.HexColor("#D9D9D9")
+    ink = colors.HexColor("#111111")
+    # Same relative widths as Excel (14 cols).
+    raw_w = [8, 14, 16, 8, 10, 16, 12, 10, 10, 10, 10, 10, 10, 12]
+    col_w = [usable * (w / sum(raw_w)) for w in raw_w]
+
+    sty_lab = ParagraphStyle("tLab", fontName="Helvetica-Bold", fontSize=7, leading=8.5, textColor=ink)
+    sty_val = ParagraphStyle("tVal", fontName="Helvetica", fontSize=7.5, leading=9, textColor=ink)
+    sty_val_c = ParagraphStyle("tValC", fontName="Helvetica", fontSize=7.5, leading=9, textColor=ink, alignment=1)
+    sty_hd = ParagraphStyle("tHd", fontName="Helvetica-Bold", fontSize=7, leading=8.5, textColor=ink, alignment=1)
+    sty_title = ParagraphStyle("tTitle", fontName="Helvetica-Bold", fontSize=11, leading=13, textColor=ink, alignment=1)
+    sty_cell = ParagraphStyle("tCell", fontName="Helvetica", fontSize=7, leading=8.5, textColor=ink, alignment=1)
+    sty_banner = ParagraphStyle("tBan", fontName="Helvetica-Bold", fontSize=8, leading=10, textColor=ink, alignment=1)
+    sty_foot = ParagraphStyle("tFoot", fontName="Helvetica", fontSize=7, leading=8, textColor=ink)
+    sty_fill = ParagraphStyle("tFill", fontName="Helvetica-Bold", fontSize=7.5, leading=9, textColor=colors.HexColor("#0A2A9C"), alignment=1)
+
+    def P(text, style):
+        return Paragraph(_esc(text), style)
+
+    def grid_style(extra=None):
+        base = [
+            ("GRID", (0, 0), (-1, -1), 0.5, ink),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 2),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 2),
+            ("TOPPADDING", (0, 0), (-1, -1), 2),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+        ]
+        if extra:
+            base.extend(extra)
+        return TableStyle(base)
+
+    loc = meta.get("company_name") or "ECity/Vemagal"
+    if str(loc).upper().startswith("TATA"):
+        loc = "ECity/Vemagal"
+    supplier = meta.get("supplier_name") or ""
+    part = meta.get("part_number") or ""
+    desc = meta.get("part_name") or ""
+    irn = meta.get("doc_number") or ""
+    if str(irn).upper().startswith("HQA-TMP"):
+        irn = ""
+    date = meta.get("report_date") or ""
+    if " " in date and "/" in date.split(" ", 1)[0]:
+        date = date.split(" ", 1)[0]
+    serial = meta.get("serial_number") or ""
+    wordmark, logo = _tata_logo_paths()
+
+    pages = sorted(by_page.keys()) or [1]
+    flow = []
+    for index, page_no in enumerate(pages):
+        sheet_no = ""
+        for hit in by_page.get(page_no) or []:
+            note = _text(hit, "ocr_note")
+            if note and "OF" in note.upper():
+                sheet_no = note
+                break
+        if not sheet_no:
+            sheet_no = f"{page_no} OF {total}"
+
+        blocks = []
+
+        # Brand / logos
+        brand_cells = ["", ""]
+        brand_imgs = []
+        if wordmark.is_file():
+            img = RLImage(str(wordmark))
+            img.drawHeight = 12 * mm
+            img.drawWidth = min(70 * mm, img.imageWidth * (12 * mm / max(img.imageHeight, 1)))
+            brand_cells[0] = img
+            brand_imgs.append(True)
+        else:
+            brand_cells[0] = P("TATA ADVANCED SYSTEMS", sty_lab)
+        if logo.is_file():
+            img = RLImage(str(logo))
+            img.drawHeight = 14 * mm
+            img.drawWidth = min(22 * mm, img.imageWidth * (14 * mm / max(img.imageHeight, 1)))
+            brand_cells[1] = img
+        else:
+            brand_cells[1] = P("TATA", sty_lab)
+        brand = Table([[brand_cells[0], brand_cells[1]]], colWidths=[usable * 0.72, usable * 0.28])
+        brand.setStyle(
+            TableStyle(
+                [
+                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                    ("ALIGN", (0, 0), (0, 0), "LEFT"),
+                    ("ALIGN", (1, 0), (1, 0), "RIGHT"),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                    ("TOPPADDING", (0, 0), (-1, -1), 0),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+                ]
+            )
+        )
+        blocks.append(brand)
+        blocks.append(Spacer(1, 2))
+
+        if page_no == 1:
+            header_data = [
+                [P(f"Location : {loc}", sty_lab), "", P("INSPECTION REPORT - Mechanical", sty_title)]
+                + [""] * 11,
+            ]
+            header_spans = [("SPAN", (0, 0), (1, 0)), ("SPAN", (2, 0), (13, 0))]
+            header_bg = [
+                ("BACKGROUND", (0, 0), (1, 0), lab_bg),
+                ("BACKGROUND", (2, 0), (13, 0), hd_bg),
+            ]
+            rows_def = [
+                [
+                    (P("Supplier Name & Code:", sty_lab), 2, lab_bg),
+                    (P(supplier, sty_val), 3, None),
+                    (P("Qty. Offered:", sty_lab), 1, lab_bg),
+                    (P(meta.get("mass") or "", sty_val_c), 1, None),
+                    (P("Lot size:", sty_lab), 2, lab_bg),
+                    (P(meta.get("lot_size") or "", sty_val_c), 1, None),
+                    (P("Inspection Report No.:", sty_lab), 3, lab_bg),
+                    (P(irn, sty_fill), 1, None),
+                ],
+                [
+                    (P("", sty_val), 2, None),
+                    (P("", sty_val), 3, None),
+                    (P("", sty_val), 1, None),
+                    (P("", sty_val), 1, None),
+                    (P("", sty_val), 2, None),
+                    (P("", sty_val), 1, None),
+                    (P("Date :", sty_lab), 3, lab_bg),
+                    (P(date, sty_fill), 1, None),
+                ],
+                [
+                    (P("Part/Drg. No :", sty_lab), 2, lab_bg),
+                    (P(part, sty_val), 3, None),
+                    (P("Issue No.:", sty_lab), 1, lab_bg),
+                    (P(meta.get("revision") or "", sty_val_c), 1, None),
+                    (P("Sample size:", sty_lab), 2, lab_bg),
+                    (P(meta.get("sample_size") or "", sty_val_c), 1, None),
+                    (P("Previous FAI No & Date", sty_lab), 3, lab_bg),
+                    (P(meta.get("previous_fai") or "", sty_val), 1, None),
+                ],
+                [
+                    (P("Description :", sty_lab), 2, lab_bg),
+                    (P(desc, sty_val), 3, None),
+                    (P("PO No:", sty_lab), 1, lab_bg),
+                    (P(meta.get("po_number") or "", sty_val_c), 1, None),
+                    (P("Project No.", sty_lab), 2, lab_bg),
+                    (P(meta.get("project_no") or "", sty_val_c), 1, None),
+                    (P("W.O/ Receipt No.:", sty_lab), 3, lab_bg),
+                    (P(meta.get("work_order") or "", sty_val), 1, None),
+                ],
+                [
+                    (P("Raw Material:", sty_lab), 2, lab_bg),
+                    (P(meta.get("material") or "", sty_val), 3, None),
+                    (P("Heat No.:", sty_lab), 1, lab_bg),
+                    (P(meta.get("heat_no") or "", sty_val), 4, None),
+                    (P("Route Card No:", sty_lab), 3, lab_bg),
+                    (P(meta.get("grn_number") or "", sty_val), 1, None),
+                ],
+                [
+                    (P("Finishing", sty_lab), 2, lab_bg),
+                    (P(meta.get("finish_treatment") or "", sty_val), 3, None),
+                    (P("Test Reports", sty_lab), 1, lab_bg),
+                    (P(meta.get("test_reports") or "", sty_val), 4, None),
+                    (P("Sheet No.:", sty_lab), 3, lab_bg),
+                    (P(sheet_no, sty_val_c), 1, None),
+                ],
+                [
+                    (P("", sty_val), 2, None),
+                    (P("", sty_val), 3, None),
+                    (P("Stage", sty_lab), 1, lab_bg),
+                    (P(meta.get("stage") or "", sty_val), 4, None),
+                    (P("Part Serial No.:", sty_lab), 3, lab_bg),
+                    (P(serial, sty_fill), 1, None),
+                ],
+            ]
+            for row_def in rows_def:
+                cells = []
+                spans_row = []
+                bgs = []
+                col = 0
+                for para, span, bg in row_def:
+                    cells.append(para)
+                    for _ in range(span - 1):
+                        cells.append("")
+                    if span > 1:
+                        spans_row.append(("SPAN", (col, len(header_data)), (col + span - 1, len(header_data))))
+                    if bg is not None:
+                        bgs.append(("BACKGROUND", (col, len(header_data)), (col + span - 1, len(header_data)), bg))
+                    col += span
+                header_data.append(cells)
+                header_spans.extend(spans_row)
+                header_bg.extend(bgs)
+            hdr = Table(header_data, colWidths=col_w)
+            hdr.setStyle(grid_style(header_spans + header_bg))
+            blocks.append(hdr)
+            blocks.append(Spacer(1, 3))
+        else:
+            add_data = [
+                [P("INSPECTION REPORT - Additional Sheet", sty_title)] + [""] * 13,
+                [
+                    P("Part/Drg. No :", sty_lab),
+                    "",
+                    P(part, sty_val),
+                    "",
+                    "",
+                    P("Description :", sty_lab),
+                    P(desc, sty_val),
+                    "",
+                    "",
+                    P("Inspection Report No.", sty_lab),
+                    "",
+                    P(irn, sty_fill),
+                    "",
+                    P(f"Sheet: {sheet_no}", sty_val_c),
+                ],
+            ]
+            add = Table(add_data, colWidths=col_w)
+            add.setStyle(
+                grid_style(
+                    [
+                        ("SPAN", (0, 0), (13, 0)),
+                        ("BACKGROUND", (0, 0), (13, 0), hd_bg),
+                        ("SPAN", (0, 1), (1, 1)),
+                        ("BACKGROUND", (0, 1), (1, 1), lab_bg),
+                        ("SPAN", (2, 1), (4, 1)),
+                        ("SPAN", (6, 1), (8, 1)),
+                        ("BACKGROUND", (5, 1), (5, 1), lab_bg),
+                        ("SPAN", (9, 1), (10, 1)),
+                        ("BACKGROUND", (9, 1), (10, 1), lab_bg),
+                        ("SPAN", (11, 1), (12, 1)),
+                    ]
+                )
+            )
+            blocks.append(add)
+            blocks.append(Spacer(1, 3))
+
+        # Column headers (14 cols: 6 actual-dimension slots)
+        head1 = [
+            P("SR / CH. NO.", sty_hd),
+            P("Parameters", sty_hd),
+            P("Specification", sty_hd),
+            P("Zone", sty_hd),
+            P("Tol.", sty_hd),
+            P("Instrument/ Jig/Fixture", sty_hd),
+            P("Inst. ID No", sty_hd),
+            P("Part SR. No. & Actual Dimensions", sty_hd),
+            "",
+            "",
+            "",
+            "",
+            "",
+            P("Remarks", sty_hd),
+        ]
+        head2 = [""] * 7 + [P(serial, sty_fill)] + [""] * 5 + [""]
+        body = [head1, head2]
+        body_spans = [("SPAN", (7, 0), (12, 0))]
+        body_bg = [
+            ("BACKGROUND", (0, 0), (-1, 0), hd_bg),
+            ("BACKGROUND", (0, 1), (-1, 1), hd_bg),
+        ]
+        row_i = 2
+        for hit in by_page.get(page_no) or []:
+            if _is_sec_row(hit):
+                banner = _param_label(_text(hit, "characteristic")) or _text(hit, "work_area")
+                body.append([P("", sty_cell), P(banner, sty_banner), ""] + [P("", sty_cell)] * 11)
+                body_spans.append(("SPAN", (1, row_i), (2, row_i)))
+                row_i += 1
+                continue
+            vals = [_text(hit, key) for key in keys]
+            while len(vals) < 6:
+                vals.append("")
+            line = [
+                P(_text(hit, "balloon_no"), sty_cell),
+                P(_param_label(_text(hit, "characteristic")), sty_cell),
+                P(_text(hit, "nominal"), sty_cell),
+                P(_text(hit, "unit"), sty_cell),
+                P(_text(hit, "tol_text"), sty_cell),
+                P(_text(hit, "instrument"), sty_cell),
+                P(_text(hit, "instrument_id"), sty_cell),
+                *[P(v, sty_fill if i == 0 and v else sty_cell) for i, v in enumerate(vals[:6])],
+                P(_text(hit, "sheet_result"), sty_cell),
+            ]
+            body.append(line)
+            row_i += 1
+
+        data_tbl = Table(body, colWidths=col_w, repeatRows=2)
+        data_tbl.setStyle(grid_style(body_spans + body_bg))
+        blocks.append(data_tbl)
+        blocks.append(Spacer(1, 3))
+
+        if page_no == 1:
+            vis = Table(
+                [[P(f"Visual Inspection : {meta.get('visual_inspection') or ''}", sty_val)]],
+                colWidths=[usable],
+            )
+            vis.setStyle(grid_style())
+            blocks.append(vis)
+            qty = Table(
+                [
+                    [
+                        P("Inspected Quantity:", sty_val),
+                        P("Accepted:", sty_val),
+                        P("Rejected:", sty_val),
+                    ]
+                ],
+                colWidths=[usable * 0.36, usable * 0.32, usable * 0.32],
+            )
+            qty.setStyle(grid_style())
+            blocks.append(qty)
+
+        remarks = Table([[P("Remarks:", sty_val)]], colWidths=[usable])
+        remarks.setStyle(grid_style())
+        blocks.append(remarks)
+
+        if page_no == 1:
+            note = Table(
+                [[P("Note : Please capture all Notes from the drawing", sty_foot)]],
+                colWidths=[usable],
+            )
+            note.setStyle(grid_style())
+            blocks.append(note)
+
+        sig = Table(
+            [
+                [
+                    P("Inspected By:(Signature & Date):", sty_foot),
+                    P("Witnessed/Approved By:(Signature & Date):", sty_foot),
+                    P("Customer (If Applicable):(Signature & Date):", sty_foot),
+                ]
+            ],
+            colWidths=[usable * 0.36, usable * 0.36, usable * 0.28],
+            rowHeights=[12 * mm],
+        )
+        sig.setStyle(grid_style([("VALIGN", (0, 0), (-1, -1), "TOP")]))
+        blocks.append(sig)
+        blocks.append(Spacer(1, 2))
+        foot = Table(
+            [
+                [
+                    P("HQA-TMP12-v3.0", sty_foot),
+                    P("Internal use only", ParagraphStyle("mid", parent=sty_foot, alignment=1, fontName="Helvetica-Oblique")),
+                    P(f"{page_no} of {total}", ParagraphStyle("right", parent=sty_foot, alignment=2)),
+                ]
+            ],
+            colWidths=[usable * 0.33, usable * 0.34, usable * 0.33],
+        )
+        foot.setStyle(
+            TableStyle(
+                [
+                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                ]
+            )
+        )
+        blocks.append(foot)
+
+        # Shrink whole sheet onto one landscape page (never half-up / half-down).
+        flow.append(KeepInFrame(usable, frame_h, blocks, mode="shrink", hAlign="LEFT", vAlign="TOP"))
+        if index < len(pages) - 1:
+            flow.append(PageBreak())
+
+    doc.build(flow)
+    return buffer.getvalue()
+
+
 def _render_tata(meta: dict, spec: dict, ordered: list[dict], keys: list[str], excel: bool) -> bytes:
     by_page: dict[int, list[dict]] = {}
     for row in ordered:
@@ -629,95 +1023,6 @@ def _render_tata(meta: dict, spec: dict, ordered: list[dict], keys: list[str], e
         by_page.setdefault(page, []).append(row)
     pages = sorted(by_page.keys()) or [1]
     total = len(pages) if pages else 1
-    brand = spec.get("company") or "TATA ADVANCED SYSTEMS"
-    form_line = " ".join(part for part in (spec.get("form_no"), spec.get("form_rev")) if part)
-    serial = (meta.get("serial_number") or "").strip()
-    table_head = [
-        "SR / CH. NO.",
-        "Parameters",
-        "Specification",
-        "Zone",
-        "Tol.",
-        "Instrument/ Jig/Fixture",
-        "Inst. ID No",
-        serial or "Actual",
-        "Remarks",
-    ]
     if excel:
         return _tata_exact_xlsx(meta, spec, by_page, keys, total)
-    buffer = io.BytesIO()
-    doc = SimpleDocTemplate(buffer, pagesize=landscape(A4), leftMargin=18, rightMargin=18, topMargin=16, bottomMargin=16)
-    label = ParagraphStyle("lab", fontName="Helvetica", fontSize=8, leading=10)
-    value = ParagraphStyle("val", fontName="Helvetica-Bold", fontSize=8, leading=10, alignment=1)
-    head = ParagraphStyle("hd", fontName="Helvetica-Bold", fontSize=7, leading=9, textColor=colors.white)
-    cell = ParagraphStyle("cl", fontName="Helvetica", fontSize=7, leading=9)
-    brand_style = ParagraphStyle("br", fontName="Helvetica-Bold", fontSize=13, leading=15, alignment=1)
-    title_style = ParagraphStyle("rt", fontName="Helvetica-Bold", fontSize=12, leading=14, alignment=1)
-    usable = landscape(A4)[0] - 36
-
-    def paragraph(text, style):
-        return Paragraph((str(text or "").replace("&", "&amp;").replace("<", "&lt;")) or "&nbsp;", style)
-
-    flow = []
-    for index, page_no in enumerate(pages):
-        title = spec["title"] if page_no == 1 else spec.get("title_continuation") or "INSPECTION REPORT - Additional Sheet"
-        header = _tata_sheet_header(meta, spec, page_no, total)
-        identity = [
-            [paragraph(title, title_style), "", "", ""],
-        ]
-        for left_l, left_v, right_l, right_v in header:
-            identity.append([paragraph(left_l, label), paragraph(left_v, value), paragraph(right_l, label), paragraph(right_v, value)])
-        id_table = Table(identity, colWidths=[usable * 0.18, usable * 0.32, usable * 0.18, usable * 0.32])
-        spans = [("SPAN", (0, 0), (-1, 0))]
-        id_table.setStyle(
-            TableStyle(
-                spans
-                + [
-                    ("GRID", (0, 0), (-1, -1), 0.6, colors.black),
-                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#E8E8E8")),
-                    ("LEFTPADDING", (0, 0), (-1, -1), 4),
-                    ("RIGHTPADDING", (0, 0), (-1, -1), 4),
-                ]
-            )
-        )
-        data = [[paragraph(text, head) for text in table_head]]
-        for row in by_page[page_no]:
-            line = [
-                _text(row, "balloon_no"),
-                _text(row, "characteristic"),
-                _text(row, "nominal"),
-                _text(row, "unit"),
-                _text(row, "tol_text"),
-                _text(row, "instrument"),
-                _text(row, "instrument_id"),
-                *[_text(row, key) for key in keys],
-                _text(row, "sheet_result"),
-            ]
-            data.append([paragraph(text, cell) for text in line])
-        widths = [26, 88, 70, 30, 40, 72, 52, 52, 48]
-        scale = usable / sum(widths)
-        table = Table(data, colWidths=[item * scale for item in widths], repeatRows=1)
-        table.setStyle(
-            TableStyle(
-                [
-                    ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#D0D0D0")),
-                    ("GRID", (0, 0), (-1, -1), 0.4, colors.black),
-                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                    ("BACKGROUND", (7, 1), (7, -1), colors.HexColor("#FFF8E8")),
-                ]
-            )
-        )
-        flow.extend([id_table, Spacer(1, 8), table])
-        if page_no == 1:
-            flow.append(Spacer(1, 6))
-            flow.append(
-                Table(
-                    [[paragraph("Note : Please capture all Notes from the drawing", label)]],
-                    colWidths=[usable],
-                )
-            )
-        if index < len(pages) - 1:
-            flow.append(PageBreak())
-    doc.build(flow)
-    return buffer.getvalue()
+    return _tata_exact_pdf(meta, spec, by_page, keys, total)

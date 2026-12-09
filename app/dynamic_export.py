@@ -17,6 +17,10 @@ def _format_id(job) -> str:
 def build_dynamic_pdf(job, rows: list[dict]) -> bytes:
     kind = _format_id(job)
     spec = FORMATS.get(kind) or {}
+    # TATA: match Excel (landscape A4, page-1 full header, page-2+ Additional Sheet).
+    # HTML→PDF was crushing column widths and mangling page-1 format.
+    if kind == "tata_mechanical":
+        return build_pdf_tabular(job, rows)
     if spec.get("html_template"):
         return build_pdf_from_html_template(job, rows)
     return build_pdf_tabular(job, rows)
