@@ -588,11 +588,15 @@ async function refreshFormatPreview() {
     }
     throw new Error(message || "Could not build filled format.");
   }
-  const blob = await response.blob();
-  if (state.previewUrl) URL.revokeObjectURL(state.previewUrl);
-  state.previewUrl = URL.createObjectURL(blob);
+  // Same-origin HTML URL (not blob) — Android WebView keeps layout/alignment like desktop.
+  if (state.previewUrl) {
+    URL.revokeObjectURL(state.previewUrl);
+    state.previewUrl = null;
+  }
+  const stamp = `_preview=${Date.now()}`;
+  const htmlUrl = `/api/jobs/${state.job.id}/incoming.html?${params.toString()}&${stamp}`;
   wirePreviewPrintBridge(frame);
-  frame.src = state.previewUrl;
+  frame.src = htmlUrl;
 }
 
 function showWork(hasJob) {

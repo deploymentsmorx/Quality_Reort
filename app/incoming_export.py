@@ -26,9 +26,9 @@ def _job(job) -> dict:
         "supplier_name": job.supplier_name,
         "report_date": job.report_date,
         "serial_number": job.serial_number,
-        "work_order": getattr(job, "po_number", "") or job.work_order,
+        "work_order": getattr(job, "work_order", "") or "",
         "doc_number": job.doc_number,
-        "po_number": getattr(job, "po_number", "") or job.work_order,
+        "po_number": getattr(job, "po_number", "") or "",
         "grn_number": getattr(job, "grn_number", "") or "",
         "sample_size": getattr(job, "sample_size", "") or "",
         "lot_size": getattr(job, "lot_size", "") or "",
@@ -38,6 +38,15 @@ def _job(job) -> dict:
         "report_format": getattr(job, "report_format", "") or "",
         "company_name": getattr(job, "company_name", "") or "",
         "job_number": getattr(job, "job_number", "") or "",
+        "material": getattr(job, "material", "") or "",
+        "finish_treatment": getattr(job, "finish_treatment", "") or "",
+        "mass": getattr(job, "mass", "") or "",
+        "heat_no": getattr(job, "heat_no", "") or "",
+        "project_no": getattr(job, "project_no", "") or "",
+        "stage": getattr(job, "stage", "") or "",
+        "test_reports": getattr(job, "test_reports", "") or "",
+        "previous_fai": getattr(job, "previous_fai", "") or "",
+        "visual_inspection": getattr(job, "visual_inspection", "") or "",
     }
 
 
@@ -385,16 +394,244 @@ def _tata_sheet_header(meta: dict, spec: dict, page_no: int, total: int) -> list
     ]
 
 
+def _param_label(text: str) -> str:
+    raw = str(text or "").strip()
+    if not raw:
+        return ""
+    parts = raw.split(None, 1)
+    if parts and parts[0].rstrip(".").isdigit() and len(parts) > 1:
+        return parts[1].strip()
+    if raw.upper().startswith("SEC  "):
+        return raw.split("  ", 1)[-1].strip()
+    return raw
+
+
+def _is_sec_row(row: dict) -> bool:
+    balloon = _text(row, "balloon_no").strip().upper()
+    char = _text(row, "characteristic").strip()
+    return balloon == "SEC" or char.upper().startswith("SEC  ")
+
+
+def _tata_logo_paths() -> tuple:
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    assets = root / "frontend" / "report-templates" / "assets"
+    return assets / "tata_wordmark.png", assets / "tata_logo.png"
+
+
+def _tata_exact_xlsx(meta: dict, spec: dict, by_page: dict[int, list[dict]], keys: list[str], total: int) -> bytes:
+    """Excel layout matching Word/HTML/PDF TATA sheet, including logos and section banners."""
+    from openpyxl.drawing.image import Image as XLImage
+
+    book = Workbook()
+    thin = Border(
+        left=Side(style="thin", color="111111"),
+        right=Side(style="thin", color="111111"),
+        top=Side(style="thin", color="111111"),
+        bottom=Side(style="thin", color="111111"),
+    )
+    lab_fill = PatternFill("solid", fgColor="ECECEC")
+    hd_fill = PatternFill("solid", fgColor="D9D9D9")
+    wordmark, logo = _tata_logo_paths()
+    pages = sorted(by_page.keys()) or [1]
+    first = True
+    for page_no in pages:
+        sheet = book.active if first else book.create_sheet()
+        first = False
+        sheet.title = f"Sheet {page_no}"[:31]
+        sheet.page_setup.orientation = "landscape"
+        sheet.page_setup.fitToPage = True
+        sheet.page_setup.fitToWidth = 1
+        sheet.page_setup.fitToHeight = 0
+        sheet.page_setup.paperSize = sheet.PAPERSIZE_A4
+        widths = [8, 14, 16, 8, 10, 16, 12, 10, 10, 10, 10, 10, 10, 12]
+        for index, width in enumerate(widths, start=1):
+            sheet.column_dimensions[get_column_letter(index)].width = width
+
+        row = 1
+        sheet.merge_cells(start_row=row, start_column=1, end_row=row + 1, end_column=10)
+        sheet.merge_cells(start_row=row, start_column=11, end_row=row + 1, end_column=14)
+        sheet.row_dimensions[row].height = 22
+        sheet.row_dimensions[row + 1].height = 22
+        if wordmark.is_file():
+            img = XLImage(str(wordmark))
+            ow, oh = float(img.width or 220), float(img.height or 28)
+            img.height = 28
+            img.width = max(1, int(ow * (28 / max(oh, 1))))
+            sheet.add_image(img, "A1")
+        if logo.is_file():
+            img = XLImage(str(logo))
+            ow, oh = float(img.width or 80), float(img.height or 48)
+            img.height = 48
+            img.width = max(1, int(ow * (48 / max(oh, 1))))
+            sheet.add_image(img, "K1")
+        row = 3
+
+        loc = meta.get("company_name") or "ECity/Vemagal"
+        if str(loc).upper().startswith("TATA"):
+            loc = "ECity/Vemagal"
+        supplier = meta.get("supplier_name") or ""
+        part = meta.get("part_number") or ""
+        desc = meta.get("part_name") or ""
+        irn = meta.get("doc_number") or ""
+        if str(irn).upper().startswith("HQA-TMP"):
+            irn = ""
+        date = meta.get("report_date") or ""
+        if " " in date and "/" in date.split(" ", 1)[0]:
+            date = date.split(" ", 1)[0]
+        sheet_no = ""
+        for hit in by_page.get(page_no) or []:
+            note = _text(hit, "ocr_note")
+            if note and "OF" in note.upper():
+                sheet_no = note
+                break
+        if not sheet_no:
+            sheet_no = f"{page_no} OF {total}"
+
+        def put(r, c, text, *, bold=False, fill=None, center=False, merge=None):
+            cell = sheet.cell(r, c, text)
+            cell.font = Font(name="Arial", bold=bold, size=9)
+            cell.border = thin
+            cell.alignment = Alignment(
+                horizontal="center" if center else "left",
+                vertical="center",
+                wrap_text=True,
+            )
+            if fill is not None:
+                cell.fill = fill
+            if merge:
+                sheet.merge_cells(
+                    start_row=r, start_column=c, end_row=merge[0], end_column=merge[1]
+                )
+            return cell
+
+        if page_no == 1:
+            put(row, 1, f"Location : {loc}", bold=True, fill=lab_fill, merge=(row, 2))
+            put(row, 3, "INSPECTION REPORT - Mechanical", bold=True, fill=hd_fill, center=True, merge=(row, 14))
+            row += 1
+            header_rows = [
+                [("Supplier Name & Code:", 1, 2), (supplier, 3, 5), ("Qty. Offered:", 6, 6), (meta.get("mass") or "", 7, 7),
+                 ("Lot size:", 8, 9), (meta.get("lot_size") or "", 10, 10), ("Inspection Report No.:", 11, 13), (irn, 14, 14)],
+                [("", 1, 2), ("", 3, 5), ("", 6, 6), ("", 7, 7), ("", 8, 9), ("", 10, 10), ("Date :", 11, 13), (date, 14, 14)],
+                [("Part/Drg. No :", 1, 2), (part, 3, 5), ("Issue No.:", 6, 6), (meta.get("revision") or "", 7, 7),
+                 ("Sample size:", 8, 9), (meta.get("sample_size") or "", 10, 10), ("Previous FAI No & Date", 11, 13), (meta.get("previous_fai") or "", 14, 14)],
+                [("Description :", 1, 2), (desc, 3, 5), ("PO No:", 6, 6), (meta.get("po_number") or "", 7, 7),
+                 ("Project No.", 8, 9), (meta.get("project_no") or "", 10, 10), ("W.O/ Receipt No.:", 11, 13), (meta.get("work_order") or "", 14, 14)],
+                [("Raw Material:", 1, 2), (meta.get("material") or "", 3, 5), ("Heat No.:", 6, 6), (meta.get("heat_no") or "", 7, 10),
+                 ("Route Card No:", 11, 13), (meta.get("grn_number") or "", 14, 14)],
+                [("Finishing", 1, 2), (meta.get("finish_treatment") or "", 3, 5), ("Test Reports", 6, 6), (meta.get("test_reports") or "", 7, 10),
+                 ("Sheet No.:", 11, 13), (sheet_no, 14, 14)],
+                [("", 1, 2), ("", 3, 5), ("Stage", 6, 6), (meta.get("stage") or "", 7, 10),
+                 ("Part Serial No.:", 11, 13), (meta.get("serial_number") or "", 14, 14)],
+            ]
+            for blocks in header_rows:
+                for text, c1, c2 in blocks:
+                    bold = text.endswith(":") or text in {"Finishing", "Stage", "Test Reports", "Previous FAI No & Date", "Project No.", "Sheet No.:"}
+                    fill = lab_fill if bold and text else None
+                    put(row, c1, text, bold=bold, fill=fill, merge=(row, c2) if c2 > c1 else None)
+                    if c2 > c1:
+                        for c in range(c1 + 1, c2 + 1):
+                            sheet.cell(row, c).border = thin
+                            if fill:
+                                sheet.cell(row, c).fill = fill
+                row += 1
+            row += 1
+        else:
+            put(row, 1, "INSPECTION REPORT - Additional Sheet", bold=True, fill=hd_fill, center=True, merge=(row, 14))
+            row += 1
+            put(row, 1, "Part/Drg. No :", bold=True, fill=lab_fill, merge=(row, 2))
+            put(row, 3, part, merge=(row, 5))
+            put(row, 6, "Description :", bold=True, fill=lab_fill, merge=(row, 6))
+            put(row, 7, desc, merge=(row, 9))
+            put(row, 10, "Inspection Report No.", bold=True, fill=lab_fill, merge=(row, 11))
+            put(row, 12, irn, merge=(row, 13))
+            put(row, 14, f"Sheet: {sheet_no}")
+            row += 1
+
+        heads = [
+            "SR / CH. NO.",
+            "Parameters",
+            "Specification",
+            "Zone",
+            "Tol.",
+            "Instrument/ Jig/Fixture",
+            "Inst. ID No",
+            "Part SR. No. & Actual Dimensions",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "Remarks",
+        ]
+        for col, text in enumerate(heads, start=1):
+            put(row, col, text, bold=True, fill=hd_fill, center=True)
+        sheet.merge_cells(start_row=row, start_column=8, end_row=row, end_column=13)
+        row += 1
+        serial = meta.get("serial_number") or ""
+        put(row, 8, serial, center=True, fill=hd_fill)
+        for col in range(1, 15):
+            if col != 8:
+                put(row, col, "", fill=hd_fill, center=True)
+        sheet.merge_cells(start_row=row, start_column=8, end_row=row, end_column=8)
+        row += 1
+
+        for hit in by_page.get(page_no) or []:
+            if _is_sec_row(hit):
+                banner = _param_label(_text(hit, "characteristic")) or _text(hit, "work_area")
+                put(row, 1, "")
+                put(row, 2, banner, bold=True, center=True, merge=(row, 3))
+                for col in range(4, 15):
+                    put(row, col, "")
+                row += 1
+                continue
+            vals = [_text(hit, key) for key in keys]
+            while len(vals) < 6:
+                vals.append("")
+            line = [
+                _text(hit, "balloon_no"),
+                _param_label(_text(hit, "characteristic")),
+                _text(hit, "nominal"),
+                _text(hit, "unit"),
+                _text(hit, "tol_text"),
+                _text(hit, "instrument"),
+                _text(hit, "instrument_id"),
+                *vals[:6],
+                _text(hit, "sheet_result"),
+            ]
+            for col, text in enumerate(line, start=1):
+                put(row, col, text, center=True)
+            row += 1
+
+        if page_no == 1:
+            put(row, 1, f"Visual Inspection : {meta.get('visual_inspection') or ''}", merge=(row, 14))
+            row += 1
+        put(row, 1, "Remarks:", merge=(row, 14))
+        row += 1
+        put(row, 1, "Inspected By:(Signature & Date):", merge=(row, 5))
+        put(row, 6, "Witnessed/Approved By:(Signature & Date):", merge=(row, 10))
+        put(row, 11, "Customer (If Applicable):(Signature & Date):", merge=(row, 14))
+        row += 2
+        put(row, 1, "HQA-TMP12-v3.0")
+        put(row, 6, "Internal use only", center=True)
+        put(row, 14, f"{page_no} of {total}", center=True)
+
+    buffer = io.BytesIO()
+    book.save(buffer)
+    return buffer.getvalue()
+
+
 def _render_tata(meta: dict, spec: dict, ordered: list[dict], keys: list[str], excel: bool) -> bytes:
     by_page: dict[int, list[dict]] = {}
     for row in ordered:
         page = int(row.get("page_no") or 1)
         by_page.setdefault(page, []).append(row)
     pages = sorted(by_page.keys()) or [1]
-    total = max(pages) if pages else 1
+    total = len(pages) if pages else 1
     brand = spec.get("company") or "TATA ADVANCED SYSTEMS"
     form_line = " ".join(part for part in (spec.get("form_no"), spec.get("form_rev")) if part)
-    serial = (meta.get("serial_number") or "IE-02").strip()
+    serial = (meta.get("serial_number") or "").strip()
     table_head = [
         "SR / CH. NO.",
         "Parameters",
@@ -403,30 +640,11 @@ def _render_tata(meta: dict, spec: dict, ordered: list[dict], keys: list[str], e
         "Tol.",
         "Instrument/ Jig/Fixture",
         "Inst. ID No",
-        serial,
+        serial or "Actual",
         "Remarks",
     ]
     if excel:
-        body: list[list[str]] = []
-        for page_no in pages:
-            body.append([f"--- Sheet {page_no} ---"] + [""] * (len(table_head) - 1))
-            for row in by_page[page_no]:
-                body.append(
-                    [
-                        _text(row, "balloon_no"),
-                        _text(row, "characteristic"),
-                        _text(row, "nominal"),
-                        _text(row, "unit"),
-                        _text(row, "tol_text"),
-                        _text(row, "instrument"),
-                        _text(row, "instrument_id"),
-                        *[_text(row, key) for key in keys],
-                        _text(row, "sheet_result"),
-                    ]
-                )
-        header = _tata_sheet_header(meta, spec, 1, total)
-        footer = [[f"Form {form_line} · Internal use only"]]
-        return _xlsx(spec["title"], brand, form_line, header, table_head, body, footer)
+        return _tata_exact_xlsx(meta, spec, by_page, keys, total)
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=landscape(A4), leftMargin=18, rightMargin=18, topMargin=16, bottomMargin=16)
     label = ParagraphStyle("lab", fontName="Helvetica", fontSize=8, leading=10)

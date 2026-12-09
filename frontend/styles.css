@@ -253,7 +253,10 @@ aside {
   -webkit-overflow-scrolling: touch;
 }
 #work.html-format-mode #formatPreview {
-  min-width: 100%;
+  /* Keep landscape Word width on APK — do not shrink columns to the tablet viewport. */
+  min-width: 1280px;
+  width: 1280px;
+  max-width: none;
   min-height: 78vh;
 }
 .shell.format-wide {
