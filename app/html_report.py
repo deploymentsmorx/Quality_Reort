@@ -693,6 +693,27 @@ def _pdf_css_from_html(html: str) -> str:
     return "\n".join(chunks)
 
 
+def _pdf_fit_css(css: str) -> str:
+    return (
+        css
+        + """
+.bar { display: none !important; }
+.sheet { width: 100% !important; min-width: 0 !important; max-width: none !important;
+  margin: 0 !important; border: 0 !important; padding: 2px !important;
+  page-break-after: avoid !important; page-break-inside: avoid !important;
+  break-after: avoid !important; break-inside: avoid !important; }
+table.data { min-width: 0 !important; width: 100% !important; }
+body { margin: 0 !important; background: #fff !important; }
+"""
+    )
+
+
+def _pdf_place_sheet_on_page(page, content_rect, block: str, fit_css: str) -> None:
+    """Draw one whole sheet into the page rect, shrinking as needed — never continues to another page."""
+    # scale_low=0 = shrink the whole sheet to fit this page (Excel-tab = PDF-page).
+    page.insert_htmlbox(content_rect, block, css=fit_css, scale_low=0)
+
+
 def _pdf_one_sheet_per_page(html: str, kind: str) -> bytes:
     """One PDF page per report sheet — never split a sheet across two pages."""
     import pymupdf as fitz
@@ -700,31 +721,69 @@ def _pdf_one_sheet_per_page(html: str, kind: str) -> bytes:
     sheets = _extract_sheet_blocks(html)
     if not sheets:
         raise ValueError("No .sheet blocks found for page-wise PDF.")
-    css = _pdf_css_from_html(html)
+    fit_css = _pdf_fit_css(_pdf_css_from_html(html))
     page_rect, content_rect = _pdf_page_rect(kind)
-    fit_css = (
-        css
-        + """
-.bar { display: none !important; }
-.sheet { width: 100% !important; min-width: 0 !important; max-width: none !important;
-  margin: 0 !important; border: 0 !important; padding: 2px !important; page-break-after: avoid !important; }
-table.data { min-width: 0 !important; width: 100% !important; }
-body { margin: 0 !important; background: #fff !important; }
-"""
-    )
     doc = fitz.open()
     try:
         for block in sheets:
             page = doc.new_page(width=page_rect.width, height=page_rect.height)
-            # scale_low=0 lets the whole sheet shrink to fit one landscape page.
-            page.insert_htmlbox(content_rect, block, css=fit_css, scale_low=0)
+            _pdf_place_sheet_on_page(page, content_rect, block, fit_css)
+        return doc.tobytes()
+    finally:
+        doc.close()
+
+
+def _story_pdf_sheet_by_sheet(html: str, kind: str) -> bytes:
+    """Fallback: still one Story document per .sheet (never continuous multi-page split)."""
+    import io
+
+    import pymupdf as fitz
+
+    sheets = _extract_sheet_blocks(html)
+    if not sheets:
+        raise ValueError("No .sheet blocks for Story sheet-by-sheet PDF.")
+    fit_css = _pdf_fit_css(_pdf_css_from_html(html))
+    page_rect, content_rect = _pdf_page_rect(kind)
+    doc = fitz.open()
+    try:
+        for block in sheets:
+            wrapped = (
+                "<!DOCTYPE html><html><head><meta charset='utf-8'>"
+                f"<style>{fit_css}</style></head><body>{block}</body></html>"
+            )
+            # Prefer force-fit box first so overflow cannot spill to page 2.
+            page = doc.new_page(width=page_rect.width, height=page_rect.height)
+            try:
+                _pdf_place_sheet_on_page(page, content_rect, block, fit_css)
+                continue
+            except Exception:
+                doc.delete_page(page.number)
+
+            buffer = io.BytesIO()
+            writer = fitz.DocumentWriter(buffer)
+            story = fitz.Story(html=wrapped)
+            device = writer.begin_page(page_rect)
+            more, _ = story.place(content_rect)
+            story.draw(device)
+            writer.end_page()
+            # If Story wants another page, abandon it and force-fit with insert_htmlbox.
+            writer.close()
+            piece = fitz.open(stream=buffer.getvalue(), filetype="pdf")
+            try:
+                if more or piece.page_count != 1:
+                    page = doc.new_page(width=page_rect.width, height=page_rect.height)
+                    _pdf_place_sheet_on_page(page, content_rect, block, fit_css)
+                else:
+                    doc.insert_pdf(piece)
+            finally:
+                piece.close()
         return doc.tobytes()
     finally:
         doc.close()
 
 
 def _story_pdf_from_html(html: str, kind: str) -> bytes:
-    """Fallback continuous Story pagination (may split sheets). Prefer _pdf_one_sheet_per_page."""
+    """Last-resort continuous Story — only when there are no .sheet blocks."""
     import io
 
     import pymupdf as fitz
@@ -753,22 +812,34 @@ def build_incoming_pdf(job, rows: list[dict]) -> bytes:
 
     import pymupdf as fitz
 
+    log = logging.getLogger(__name__)
     meta = _job(job)
     kind = meta.get("report_format") or ""
     html_str = _inject_pdf_styles(build_incoming_html(job, rows).decode("utf-8"), kind)
-    try:
-        pdf = _pdf_one_sheet_per_page(html_str, kind)
-        if pdf and len(pdf) > 200:
-            return pdf
-    except Exception as exc:
-        logging.getLogger(__name__).warning("PDF one-sheet-per-page failed (%s): %s", kind, exc)
+    sheets = _extract_sheet_blocks(html_str)
+
+    # Sheet-based formats (TATA, etc.): never use continuous Story — it splits mid-sheet.
+    if sheets:
+        try:
+            pdf = _pdf_one_sheet_per_page(html_str, kind)
+            if pdf and len(pdf) > 200:
+                return pdf
+        except Exception as exc:
+            log.warning("PDF one-sheet-per-page failed (%s): %s", kind, exc)
+        try:
+            pdf = _story_pdf_sheet_by_sheet(html_str, kind)
+            if pdf and len(pdf) > 200:
+                return pdf
+        except Exception as exc:
+            log.warning("PDF sheet-by-sheet Story failed (%s): %s", kind, exc)
+        raise RuntimeError(f"PDF render failed ({kind}): could not keep one sheet per page.")
 
     try:
         pdf = _story_pdf_from_html(html_str, kind)
         if pdf and len(pdf) > 200:
             return pdf
     except Exception as exc:
-        logging.getLogger(__name__).warning("PDF Story render failed (%s): %s", kind, exc)
+        log.warning("PDF Story render failed (%s): %s", kind, exc)
 
     try:
         with fitz.open(stream=html_str.encode("utf-8"), filetype="html") as doc:
@@ -776,7 +847,7 @@ def build_incoming_pdf(job, rows: list[dict]) -> bytes:
         if pdf and len(pdf) > 200:
             return pdf
     except Exception as exc:
-        logging.getLogger(__name__).warning("HTML→PDF via convert_to_pdf failed (%s): %s", kind, exc)
+        log.warning("HTML→PDF via convert_to_pdf failed (%s): %s", kind, exc)
 
     raise RuntimeError(f"PDF render failed ({kind}).")
 
