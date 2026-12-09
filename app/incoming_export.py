@@ -716,13 +716,11 @@ def _tata_exact_pdf(meta: dict, spec: dict, by_page: dict[int, list[dict]], keys
 
         # Brand / logos
         brand_cells = ["", ""]
-        brand_imgs = []
         if wordmark.is_file():
             img = RLImage(str(wordmark))
             img.drawHeight = 12 * mm
             img.drawWidth = min(70 * mm, img.imageWidth * (12 * mm / max(img.imageHeight, 1)))
             brand_cells[0] = img
-            brand_imgs.append(True)
         else:
             brand_cells[0] = P("TATA ADVANCED SYSTEMS", sty_lab)
         if logo.is_file():
