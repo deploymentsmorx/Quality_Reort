@@ -482,8 +482,8 @@ def _tata_exact_xlsx(meta: dict, spec: dict, by_page: dict[int, list[dict]], key
             sheet.column_dimensions[get_column_letter(index)].width = width
 
         row = 1
-        sheet.merge_cells(start_row=row, start_column=1, end_row=row + 1, end_column=10)
-        sheet.merge_cells(start_row=row, start_column=11, end_row=row + 1, end_column=14)
+        sheet.merge_cells(start_row=row, start_column=1, end_row=row + 1, end_column=8)
+        sheet.merge_cells(start_row=row, start_column=9, end_row=row + 1, end_column=14)
         sheet.row_dimensions[row].height = 22
         sheet.row_dimensions[row + 1].height = 22
         if wordmark.is_file():
@@ -497,7 +497,7 @@ def _tata_exact_xlsx(meta: dict, spec: dict, by_page: dict[int, list[dict]], key
             ow, oh = float(img.width or 80), float(img.height or 48)
             img.height = 48
             img.width = max(1, int(ow * (48 / max(oh, 1))))
-            sheet.add_image(img, "K1")
+            sheet.add_image(img, "I1")
         row = 3
 
         loc = meta.get("company_name") or "ECity/Vemagal"
