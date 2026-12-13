@@ -25,6 +25,9 @@ body{{margin:0;background:var(--bg);font:10.5px/1.2 Arial,Helvetica,sans-serif;c
 .brand .wordmark{{height:28px;width:auto;max-width:100%;display:inline-block}}
 .brand .logo{{height:52px;width:auto;display:inline-block}}
 table.data{{border-collapse:collapse;width:100%;min-width:1260px;table-layout:fixed;outline:3px solid #111;outline-offset:0}}
+table.data col.sr{{width:5.5%}}table.data col.p{{width:9.5%}}table.data col.s{{width:11%}}
+table.data col.z{{width:5.5%}}table.data col.t{{width:7%}}table.data col.i{{width:11%}}
+table.data col.id{{width:8%}}table.data col.act{{width:6.8%}}table.data col.rmk{{width:8.2%}}
 table.data td,table.data th{{border:1px solid #111;padding:2px 4px;vertical-align:middle;word-wrap:break-word;overflow-wrap:anywhere;white-space:normal;writing-mode:horizontal-tb;text-orientation:mixed}}
 .c{{text-align:center}}.lab{{background:var(--lab);font-weight:600}}.hd{{background:var(--hd);font-weight:700}}.fill{{color:#0a2a9c;font-family:"Comic Sans MS","Segoe Print",cursive;text-align:center}}
 td.act-h{{border:2.5px solid #111 !important}}
@@ -42,7 +45,7 @@ td.ok{{color:#166534 !important;font-weight:700;background:#cfeedd}}
 .foot .mid{{font-style:italic;text-align:center}}
 .foot .right{{text-align:right}}
 #root{{overflow-x:auto;-webkit-overflow-scrolling:touch}}
-@media print{{body{{background:#fff}}.bar{{display:none}}.sheet{{margin:0;border:none;outline:none;max-width:none;width:auto;min-width:0;padding:4px;page-break-after:always}}table.data{{outline:3px solid #000}}@page{{size:A4 landscape;margin:6mm}}}}
+@media print{{body{{background:#fff}}.bar{{display:none}}.sheet{{margin:0;border:none;outline:none;max-width:none;width:100%;min-width:0;padding:4px;page-break-after:always}}table.data{{width:100%;min-width:0;table-layout:fixed;outline:3px solid #000}}@page{{size:A4 landscape;margin:6mm}}}}
 </style></head><body><div class="bar"><b>TATA Advance System – Inspection Report Mechanical</b><span>Exact Word / HQA-TMP12-v3.0</span><button onclick="window.print()">Print / Save PDF</button></div><div id="root" contenteditable="true" spellcheck="false"></div>
 <script>
 const WM="data:image/png;base64,{WM}";
@@ -129,7 +132,7 @@ function build(){{
  const total=SHEETS.length;
  return SHEETS.map((s,k)=>{{
   const sheetNo=`${{k+1}} OF ${{total}}`;
-  let h=`<div class="sheet">${{brand()}}<table class="data">`;
+  let h=`<div class="sheet">${{brand()}}<table class="data"><colgroup><col class="sr"><col class="p"><col class="s"><col class="z"><col class="t"><col class="i"><col class="id"><col class="act"><col class="act"><col class="act"><col class="act"><col class="act"><col class="act"><col class="rmk"></colgroup>`;
   if(k===0){{
    h+=`<tr><td class="lab" colspan="2">Location : <span contenteditable>${{H.loc}}</span></td><td class="ttl" colspan="12">INSPECTION REPORT - Mechanical</td></tr>`;
    h+=`<tr><td class="lab" colspan="2" rowspan="2">Supplier Name &amp; Code:</td><td colspan="3" rowspan="2" contenteditable>${{H.supplier}}</td><td class="lab" rowspan="2">Qty. Offered:</td><td rowspan="2" contenteditable>${{H.qty}}</td><td class="lab" colspan="2" rowspan="2">Lot size:</td><td rowspan="2" contenteditable>${{H.lot}}</td><td class="lab" colspan="3">Inspection Report No.:</td><td class="fill" contenteditable>${{H.irn}}</td></tr>`;

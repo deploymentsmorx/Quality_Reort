@@ -606,10 +606,12 @@ def _tata_exact_xlsx(meta: dict, spec: dict, by_page: dict[int, list[dict]], key
         act_head = row
         row += 1
         serial = meta.get("serial_number") or ""
-        put(row, 8, serial, center=True, fill=hd_fill)
         for col in range(1, 15):
-            if col != 8:
-                put(row, col, "", fill=hd_fill, center=True)
+            put(row, col, "", fill=hd_fill, center=True)
+        put(row, 8, serial, center=True, fill=hd_fill)
+        # Same as HTML: SR…Inst. ID and Remarks span both header rows.
+        for col in (1, 2, 3, 4, 5, 6, 7, 14):
+            sheet.merge_cells(start_row=act_head, start_column=col, end_row=row, end_column=col)
         sheet.merge_cells(start_row=row, start_column=9, end_row=row, end_column=13)
         act_top = row
         row += 1
@@ -1033,6 +1035,14 @@ def _tata_exact_pdf(meta: dict, spec: dict, by_page: dict[int, list[dict]], keys
                 + body_bg
                 + [
                     ("BOX", (7, 0), (12, last_body), 1.5, ink),
+                    ("SPAN", (0, 0), (0, 1)),
+                    ("SPAN", (1, 0), (1, 1)),
+                    ("SPAN", (2, 0), (2, 1)),
+                    ("SPAN", (3, 0), (3, 1)),
+                    ("SPAN", (4, 0), (4, 1)),
+                    ("SPAN", (5, 0), (5, 1)),
+                    ("SPAN", (6, 0), (6, 1)),
+                    ("SPAN", (13, 0), (13, 1)),
                     ("SPAN", (8, 1), (12, 1)),
                 ]
             )

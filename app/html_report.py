@@ -616,10 +616,10 @@ def _inject_pdf_styles(html: str, kind: str) -> str:
 .brand td { border: 0 !important; }
 .brand td.left { width: 70% !important; text-align: left !important; }
 .brand td.right { width: 30% !important; text-align: right !important; }
-.brand .wordmark { height: 26px !important; max-width: 100% !important; }
-.brand .logo { height: 48px !important; }
-table.data { min-width: 0 !important; width: 100% !important; outline: 3px solid #111 !important; }
-.sheet { border: none !important; }
+.brand .wordmark { height: 28px !important; max-width: 100% !important; }
+.brand .logo { height: 52px !important; }
+.sheet { width: 1280px !important; min-width: 1280px !important; max-width: 1280px !important; border: none !important; }
+table.data { width: 1260px !important; min-width: 1260px !important; table-layout: fixed !important; outline: 3px solid #111 !important; }
 """
     patch = f"""
 <style id="ie-pdf-fit">
@@ -704,20 +704,38 @@ def _pdf_fit_css(css: str) -> str:
         css
         + """
 .bar { display: none !important; }
-.sheet { width: 100% !important; min-width: 0 !important; max-width: none !important;
-  margin: 0 !important; border: 0 !important; padding: 2px !important;
+.sheet { margin: 0 !important; border: 0 !important; padding: 2px !important;
   page-break-after: avoid !important; page-break-inside: avoid !important;
   break-after: avoid !important; break-inside: avoid !important; }
-table.data { min-width: 0 !important; width: 100% !important; }
 body { margin: 0 !important; background: #fff !important; }
 """
     )
 
 
 def _pdf_place_sheet_on_page(page, content_rect, block: str, fit_css: str) -> None:
-    """Draw one whole sheet into the page rect, shrinking as needed — never continues to another page."""
-    # scale_low=0 = shrink the whole sheet to fit this page (Excel-tab = PDF-page).
-    page.insert_htmlbox(content_rect, block, css=fit_css, scale_low=0)
+    """Draw one sheet like the web preview: render at 1280px, then fit onto A4 without reflow."""
+    import pymupdf as fitz
+
+    tmp = fitz.open()
+    try:
+        # PyMuPDF HTML treats CSS px as points; match the 1280px filled template.
+        width = 1280
+        height = 2000
+        tpage = tmp.new_page(width=width, height=height)
+        tpage.insert_htmlbox(tpage.rect, block, css=fit_css, scale_low=1)
+        y_bottom = 80
+        text_blocks = tpage.get_text("blocks") or []
+        if text_blocks:
+            y_bottom = max(item[3] for item in text_blocks) + 20
+        for drawing in tpage.get_drawings() or []:
+            rect = drawing.get("rect")
+            if rect is None or rect.height > height * 0.85:
+                continue
+            y_bottom = max(y_bottom, rect.y1 + 8)
+        clip = fitz.Rect(0, 0, width, min(height, max(80, y_bottom)))
+        page.show_pdf_page(content_rect, tmp, 0, clip=clip, keep_proportion=True)
+    finally:
+        tmp.close()
 
 
 def _pdf_one_sheet_per_page(html: str, kind: str) -> bytes:
@@ -922,10 +940,12 @@ if (__PAYLOAD__.kind === 'metso') {{
     return h + `<tr><td colspan="9" style="height:26px">Inspected By</td></tr><tr><td colspan="9" style="height:26px">Approved By</td></tr><tr><td colspan="9" style="height:40px;vertical-align:top">Comments-</td></tr></table></div>`;
   }}).join('');
 }} else if (__PAYLOAD__.kind === 'tata') {{
-  H = __PAYLOAD__.header;
-  SHEETS = __PAYLOAD__.sheets;
+  Object.assign(H, __PAYLOAD__.header || {{}});
+  SHEETS.length = 0;
+  (__PAYLOAD__.sheets || []).forEach((s) => SHEETS.push(s));
   if (typeof document !== 'undefined' && typeof build !== 'undefined') {{
-    document.getElementById('root').innerHTML = build({{}});
+    document.getElementById('root').innerHTML = build();
+    if (typeof bindActuals === 'function') bindActuals(document.getElementById('root'));
   }}
 }} else if (__PAYLOAD__.kind === 'pooja' || __PAYLOAD__.kind === 'ie') {{
   H = __PAYLOAD__.header;
