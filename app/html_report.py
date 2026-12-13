@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 from app.checks import remark_for_row
@@ -622,8 +624,15 @@ def _inject_pdf_styles(html: str, kind: str) -> str:
 .brand td.right { width: 30% !important; text-align: right !important; }
 .brand .wordmark { height: 28px !important; max-width: 100% !important; }
 .brand .logo { height: 52px !important; }
-.sheet { width: 1280px !important; min-width: 1280px !important; max-width: 1280px !important; border: none !important; }
-table.data { width: 1260px !important; min-width: 1260px !important; table-layout: fixed !important; outline: 3px solid #111 !important; }
+table.data { table-layout: fixed !important; outline: 3px solid #111 !important; }
+@media print {
+  .sheet { width: 100% !important; min-width: 0 !important; max-width: none !important; border: none !important; }
+  table.data { width: 100% !important; min-width: 0 !important; }
+}
+@media screen {
+  .sheet { width: 1280px !important; min-width: 1280px !important; max-width: 1280px !important; border: none !important; }
+  table.data { width: 1260px !important; min-width: 1260px !important; }
+}
 """
     patch = f"""
 <style id="ie-pdf-fit">
@@ -872,6 +881,61 @@ def _story_pdf_from_html(html: str, kind: str) -> bytes:
     return buffer.getvalue()
 
 
+def _chrome_binary() -> str | None:
+    env = os.environ.get("CHROME_BIN") or os.environ.get("CHROMIUM_BIN")
+    candidates = [
+        env,
+        shutil.which("chromium"),
+        shutil.which("chromium-browser"),
+        shutil.which("google-chrome"),
+        shutil.which("google-chrome-stable"),
+        shutil.which("msedge"),
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+        "/usr/bin/chromium",
+        "/usr/bin/chromium-browser",
+        "/usr/bin/google-chrome",
+        "/usr/bin/google-chrome-stable",
+    ]
+    for path in candidates:
+        if path and Path(path).is_file():
+            return path
+    return None
+
+
+def _chrome_print_pdf(html: str) -> bytes | None:
+    """Print the same HTML the browser shows — keeps TATA rowspans and column boxes."""
+    chrome = _chrome_binary()
+    if not chrome:
+        return None
+    with tempfile.TemporaryDirectory() as tmp:
+        html_path = Path(tmp) / "report.html"
+        pdf_path = Path(tmp) / "report.pdf"
+        html_path.write_text(html, encoding="utf-8")
+        cmd = [
+            chrome,
+            "--headless=new",
+            "--disable-gpu",
+            "--no-sandbox",
+            "--disable-dev-shm-usage",
+            "--allow-file-access-from-files",
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--hide-scrollbars",
+            "--no-pdf-header-footer",
+            "--virtual-time-budget=8000",
+            f"--print-to-pdf={pdf_path}",
+            html_path.resolve().as_uri(),
+        ]
+        try:
+            proc = subprocess.run(cmd, capture_output=True, timeout=90, check=False)
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        if proc.returncode != 0 or not pdf_path.is_file() or pdf_path.stat().st_size < 200:
+            return None
+        return pdf_path.read_bytes()
+
+
 def build_incoming_pdf(job, rows: list[dict]) -> bytes:
     """PDF from the same filled HTML as the template — one PDF page per sheet/tab."""
     import logging
@@ -883,6 +947,10 @@ def build_incoming_pdf(job, rows: list[dict]) -> bytes:
     kind = meta.get("report_format") or ""
     html_str = _inject_pdf_styles(build_incoming_html(job, rows).decode("utf-8"), kind)
     sheets = _extract_sheet_blocks(html_str)
+
+    chrome_pdf = _chrome_print_pdf(html_str)
+    if chrome_pdf and len(chrome_pdf) > 200:
+        return chrome_pdf
 
     # Sheet-based formats (TATA, etc.): never use continuous Story — it splits mid-sheet.
     if sheets:
