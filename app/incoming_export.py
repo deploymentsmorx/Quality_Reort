@@ -13,7 +13,6 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
 from reportlab.platypus import (
     Image as RLImage,
-    KeepInFrame,
     PageBreak,
     Paragraph,
     SimpleDocTemplate,
@@ -22,6 +21,7 @@ from reportlab.platypus import (
     TableStyle,
 )
 
+from app.checks import remark_for_row, status_for_actual
 from app.incoming_formats import FORMATS, observation_keys, observation_labels
 
 
@@ -441,20 +441,42 @@ def _tata_exact_xlsx(meta: dict, spec: dict, by_page: dict[int, list[dict]], key
         top=Side(style="thin", color="111111"),
         bottom=Side(style="thin", color="111111"),
     )
+    thick_side = Side(style="medium", color="000000")
     lab_fill = PatternFill("solid", fgColor="ECECEC")
     hd_fill = PatternFill("solid", fgColor="D9D9D9")
+    nok_font = Font(name="Arial", bold=True, size=9, color="B91C1C")
+    nok_fill = PatternFill("solid", fgColor="FEE2E2")
+    ok_font = Font(name="Arial", bold=True, size=9, color="166534")
+    ok_fill = PatternFill("solid", fgColor="CFEEDD")
+    fail_fill = PatternFill("solid", fgColor="FFC5C0")
+    fail_font = Font(name="Arial", size=9, color="B91C1C")
+    pass_font = Font(name="Arial", size=9, color="166534")
+
+    def apply_box(r1, c1, r2, c2):
+        for r in range(r1, r2 + 1):
+            for c in range(c1, c2 + 1):
+                cell = sheet.cell(r, c)
+                b = cell.border or thin
+                cell.border = Border(
+                    left=thick_side if c == c1 else (b.left or thin.left),
+                    right=thick_side if c == c2 else (b.right or thin.right),
+                    top=thick_side if r == r1 else (b.top or thin.top),
+                    bottom=thick_side if r == r2 else (b.bottom or thin.bottom),
+                )
     wordmark, logo = _tata_logo_paths()
     pages = sorted(by_page.keys()) or [1]
+    total_sheets = len(pages)
     first = True
-    for page_no in pages:
+    for idx, page_no in enumerate(pages, start=1):
         sheet = book.active if first else book.create_sheet()
         first = False
-        sheet.title = f"Sheet {page_no}"[:31]
+        sheet.title = f"Sheet {idx}"[:31]
         sheet.page_setup.orientation = "landscape"
+        sheet.page_setup.paperSize = sheet.PAPERSIZE_A4
         sheet.page_setup.fitToPage = True
         sheet.page_setup.fitToWidth = 1
         sheet.page_setup.fitToHeight = 0
-        sheet.page_setup.paperSize = sheet.PAPERSIZE_A4
+        sheet.page_setup.scale = 100
         widths = [8, 14, 16, 8, 10, 16, 12, 10, 10, 10, 10, 10, 10, 12]
         for index, width in enumerate(widths, start=1):
             sheet.column_dimensions[get_column_letter(index)].width = width
@@ -490,14 +512,7 @@ def _tata_exact_xlsx(meta: dict, spec: dict, by_page: dict[int, list[dict]], key
         date = meta.get("report_date") or ""
         if " " in date and "/" in date.split(" ", 1)[0]:
             date = date.split(" ", 1)[0]
-        sheet_no = ""
-        for hit in by_page.get(page_no) or []:
-            note = _text(hit, "ocr_note")
-            if note and "OF" in note.upper():
-                sheet_no = note
-                break
-        if not sheet_no:
-            sheet_no = f"{page_no} OF {total}"
+        sheet_no = f"{idx} OF {total_sheets}"
 
         def put(r, c, text, *, bold=False, fill=None, center=False, merge=None):
             cell = sheet.cell(r, c, text)
@@ -516,14 +531,16 @@ def _tata_exact_xlsx(meta: dict, spec: dict, by_page: dict[int, list[dict]], key
                 )
             return cell
 
-        if page_no == 1:
+        grid_top = row
+        if idx == 1:
             put(row, 1, f"Location : {loc}", bold=True, fill=lab_fill, merge=(row, 2))
             put(row, 3, "INSPECTION REPORT - Mechanical", bold=True, fill=hd_fill, center=True, merge=(row, 14))
             row += 1
+            supplier_r = row
             header_rows = [
                 [("Supplier Name & Code:", 1, 2), (supplier, 3, 5), ("Qty. Offered:", 6, 6), (meta.get("mass") or "", 7, 7),
                  ("Lot size:", 8, 9), (meta.get("lot_size") or "", 10, 10), ("Inspection Report No.:", 11, 13), (irn, 14, 14)],
-                [("", 1, 2), ("", 3, 5), ("", 6, 6), ("", 7, 7), ("", 8, 9), ("", 10, 10), ("Date :", 11, 13), (date, 14, 14)],
+                [("Date :", 11, 13), (date, 14, 14)],
                 [("Part/Drg. No :", 1, 2), (part, 3, 5), ("Issue No.:", 6, 6), (meta.get("revision") or "", 7, 7),
                  ("Sample size:", 8, 9), (meta.get("sample_size") or "", 10, 10), ("Previous FAI No & Date", 11, 13), (meta.get("previous_fai") or "", 14, 14)],
                 [("Description :", 1, 2), (desc, 3, 5), ("PO No:", 6, 6), (meta.get("po_number") or "", 7, 7),
@@ -532,21 +549,29 @@ def _tata_exact_xlsx(meta: dict, spec: dict, by_page: dict[int, list[dict]], key
                  ("Route Card No:", 11, 13), (meta.get("grn_number") or "", 14, 14)],
                 [("Finishing", 1, 2), (meta.get("finish_treatment") or "", 3, 5), ("Test Reports", 6, 6), (meta.get("test_reports") or "", 7, 10),
                  ("Sheet No.:", 11, 13), (sheet_no, 14, 14)],
-                [("", 1, 2), ("", 3, 5), ("Stage", 6, 6), (meta.get("stage") or "", 7, 10),
+                [("Stage", 6, 6), (meta.get("stage") or "", 7, 10),
                  ("Part Serial No.:", 11, 13), (meta.get("serial_number") or "", 14, 14)],
             ]
-            for blocks in header_rows:
+            date_r = supplier_r + 1
+            fin_r = supplier_r + 5
+            stage_r = supplier_r + 6
+            for i, blocks in enumerate(header_rows):
                 for text, c1, c2 in blocks:
                     bold = text.endswith(":") or text in {"Finishing", "Stage", "Test Reports", "Previous FAI No & Date", "Project No.", "Sheet No.:"}
                     fill = lab_fill if bold and text else None
-                    put(row, c1, text, bold=bold, fill=fill, merge=(row, c2) if c2 > c1 else None)
-                    if c2 > c1:
-                        for c in range(c1 + 1, c2 + 1):
-                            sheet.cell(row, c).border = thin
+                    end_r = row
+                    if i == 0 and c2 <= 10:
+                        end_r = date_r
+                    elif i == 5 and c2 <= 5:
+                        end_r = stage_r
+                    merge = (end_r, c2) if end_r > row or c2 > c1 else None
+                    put(row, c1, text, bold=bold, fill=fill, merge=merge)
+                    for c in range(c1, c2 + 1):
+                        for r in range(row, end_r + 1):
+                            sheet.cell(r, c).border = thin
                             if fill:
-                                sheet.cell(row, c).fill = fill
+                                sheet.cell(r, c).fill = fill
                 row += 1
-            row += 1
         else:
             put(row, 1, "INSPECTION REPORT - Additional Sheet", bold=True, fill=hd_fill, center=True, merge=(row, 14))
             row += 1
@@ -578,27 +603,31 @@ def _tata_exact_xlsx(meta: dict, spec: dict, by_page: dict[int, list[dict]], key
         for col, text in enumerate(heads, start=1):
             put(row, col, text, bold=True, fill=hd_fill, center=True)
         sheet.merge_cells(start_row=row, start_column=8, end_row=row, end_column=13)
+        act_head = row
         row += 1
         serial = meta.get("serial_number") or ""
         put(row, 8, serial, center=True, fill=hd_fill)
         for col in range(1, 15):
             if col != 8:
                 put(row, col, "", fill=hd_fill, center=True)
-        sheet.merge_cells(start_row=row, start_column=8, end_row=row, end_column=8)
+        sheet.merge_cells(start_row=row, start_column=9, end_row=row, end_column=13)
+        act_top = row
         row += 1
+        body_top = row
 
         for hit in by_page.get(page_no) or []:
             if _is_sec_row(hit):
                 banner = _param_label(_text(hit, "characteristic")) or _text(hit, "work_area")
                 put(row, 1, "")
                 put(row, 2, banner, bold=True, center=True, merge=(row, 3))
-                for col in range(4, 15):
-                    put(row, col, "")
+                put(row, 4, "", merge=(row, 14))
                 row += 1
                 continue
             vals = [_text(hit, key) for key in keys]
             while len(vals) < 6:
                 vals.append("")
+            auto = remark_for_row(hit)
+            remark = auto or _text(hit, "sheet_result")
             line = [
                 _text(hit, "balloon_no"),
                 _param_label(_text(hit, "characteristic")),
@@ -608,24 +637,48 @@ def _tata_exact_xlsx(meta: dict, spec: dict, by_page: dict[int, list[dict]], key
                 _text(hit, "instrument"),
                 _text(hit, "instrument_id"),
                 *vals[:6],
-                _text(hit, "sheet_result"),
+                remark,
             ]
             for col, text in enumerate(line, start=1):
-                put(row, col, text, center=True)
+                cell = put(row, col, text, center=True)
+                if 8 <= col <= 13:
+                    status = status_for_actual(hit, vals[col - 8] if col - 8 < len(vals) else "")
+                    if status == "fail":
+                        cell.font = fail_font
+                        cell.fill = fail_fill
+                    elif status in {"pass", "boundary"}:
+                        cell.font = pass_font
+                        cell.fill = ok_fill
+                if col == 14:
+                    token = str(remark).strip().lower()
+                    if token == "not ok":
+                        cell.font = nok_font
+                        cell.fill = nok_fill
+                    elif token == "ok":
+                        cell.font = ok_font
+                        cell.fill = ok_fill
             row += 1
+        act_bottom = max(act_top, row - 1)
 
-        if page_no == 1:
+        if idx == 1:
             put(row, 1, f"Visual Inspection : {meta.get('visual_inspection') or ''}", merge=(row, 14))
             row += 1
         put(row, 1, "Remarks:", merge=(row, 14))
         row += 1
+        sig_r = row
         put(row, 1, "Inspected By:(Signature & Date):", merge=(row, 5))
         put(row, 6, "Witnessed/Approved By:(Signature & Date):", merge=(row, 10))
         put(row, 11, "Customer (If Applicable):(Signature & Date):", merge=(row, 14))
-        row += 2
+        sheet.row_dimensions[sig_r].height = 56
+        apply_box(sig_r, 1, sig_r, 5)
+        apply_box(sig_r, 6, sig_r, 10)
+        apply_box(sig_r, 11, sig_r, 14)
+        row += 1
         put(row, 1, "HQA-TMP12-v3.0")
         put(row, 6, "Internal use only", center=True)
-        put(row, 14, f"{page_no} of {total}", center=True)
+        put(row, 14, f"{idx} of {total_sheets}", center=True)
+        apply_box(act_head, 8, act_bottom, 13)
+        apply_box(grid_top, 1, row, 14)
 
     buffer = io.BytesIO()
     book.save(buffer)
@@ -639,10 +692,9 @@ def _esc(text) -> str:
 def _tata_exact_pdf(meta: dict, spec: dict, by_page: dict[int, list[dict]], keys: list[str], total: int) -> bytes:
     """Landscape A4 PDF matching Excel tabs: page-1 full header, page-2+ Additional Sheet."""
     buffer = io.BytesIO()
-    page_w, page_h = landscape(A4)
+    page_w = landscape(A4)[0]
     margin = 6 * mm
     usable = page_w - 2 * margin
-    frame_h = page_h - 2 * margin
     doc = SimpleDocTemplate(
         buffer,
         pagesize=landscape(A4),
@@ -668,6 +720,17 @@ def _tata_exact_pdf(meta: dict, spec: dict, by_page: dict[int, list[dict]], keys
     sty_banner = ParagraphStyle("tBan", fontName="Helvetica-Bold", fontSize=8, leading=10, textColor=ink, alignment=1)
     sty_foot = ParagraphStyle("tFoot", fontName="Helvetica", fontSize=7, leading=8, textColor=ink)
     sty_fill = ParagraphStyle("tFill", fontName="Helvetica-Bold", fontSize=7.5, leading=9, textColor=colors.HexColor("#0A2A9C"), alignment=1)
+    sty_ok = ParagraphStyle("tOk", parent=sty_cell, textColor=colors.HexColor("#166534"), fontName="Helvetica-Bold")
+    sty_nok = ParagraphStyle(
+        "nok",
+        parent=sty_cell,
+        textColor=colors.HexColor("#B91C1C"),
+        fontName="Helvetica-Bold",
+    )
+    sty_act_ok = ParagraphStyle("tActOk", parent=sty_cell, textColor=colors.HexColor("#166534"))
+    sty_act_fail = ParagraphStyle("tActFail", parent=sty_cell, textColor=colors.HexColor("#B91C1C"), fontName="Helvetica-Bold")
+    ok_bg = colors.HexColor("#CFEEDD")
+    fail_bg = colors.HexColor("#FFC5C0")
 
     def P(text, style):
         return Paragraph(_esc(text), style)
@@ -675,6 +738,7 @@ def _tata_exact_pdf(meta: dict, spec: dict, by_page: dict[int, list[dict]], keys
     def grid_style(extra=None):
         base = [
             ("GRID", (0, 0), (-1, -1), 0.5, ink),
+            ("BOX", (0, 0), (-1, -1), 1.5, ink),
             ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
             ("LEFTPADDING", (0, 0), (-1, -1), 2),
             ("RIGHTPADDING", (0, 0), (-1, -1), 2),
@@ -701,16 +765,10 @@ def _tata_exact_pdf(meta: dict, spec: dict, by_page: dict[int, list[dict]], keys
     wordmark, logo = _tata_logo_paths()
 
     pages = sorted(by_page.keys()) or [1]
+    total_sheets = len(pages)
     flow = []
     for index, page_no in enumerate(pages):
-        sheet_no = ""
-        for hit in by_page.get(page_no) or []:
-            note = _text(hit, "ocr_note")
-            if note and "OF" in note.upper():
-                sheet_no = note
-                break
-        if not sheet_no:
-            sheet_no = f"{page_no} OF {total}"
+        sheet_no = f"{index + 1} OF {total_sheets}"
 
         blocks = []
 
@@ -747,7 +805,7 @@ def _tata_exact_pdf(meta: dict, spec: dict, by_page: dict[int, list[dict]], keys
         blocks.append(brand)
         blocks.append(Spacer(1, 2))
 
-        if page_no == 1:
+        if index == 0:
             header_data = [
                 [P(f"Location : {loc}", sty_lab), "", P("INSPECTION REPORT - Mechanical", sty_title)]
                 + [""] * 11,
@@ -840,6 +898,18 @@ def _tata_exact_pdf(meta: dict, spec: dict, by_page: dict[int, list[dict]], keys
                 header_data.append(cells)
                 header_spans.extend(spans_row)
                 header_bg.extend(bgs)
+            header_spans.extend(
+                [
+                    ("SPAN", (0, 1), (1, 2)),
+                    ("SPAN", (2, 1), (4, 2)),
+                    ("SPAN", (5, 1), (5, 2)),
+                    ("SPAN", (6, 1), (6, 2)),
+                    ("SPAN", (7, 1), (8, 2)),
+                    ("SPAN", (9, 1), (9, 2)),
+                    ("SPAN", (0, 6), (1, 7)),
+                    ("SPAN", (2, 6), (4, 7)),
+                ]
+            )
             hdr = Table(header_data, colWidths=col_w)
             hdr.setStyle(grid_style(header_spans + header_bg))
             blocks.append(hdr)
@@ -912,13 +982,35 @@ def _tata_exact_pdf(meta: dict, spec: dict, by_page: dict[int, list[dict]], keys
         for hit in by_page.get(page_no) or []:
             if _is_sec_row(hit):
                 banner = _param_label(_text(hit, "characteristic")) or _text(hit, "work_area")
-                body.append([P("", sty_cell), P(banner, sty_banner), ""] + [P("", sty_cell)] * 11)
+                body.append([P("", sty_cell), P(banner, sty_banner)] + [P("", sty_cell)] * 12)
                 body_spans.append(("SPAN", (1, row_i), (2, row_i)))
+                body_spans.append(("SPAN", (3, row_i), (13, row_i)))
                 row_i += 1
                 continue
             vals = [_text(hit, key) for key in keys]
             while len(vals) < 6:
                 vals.append("")
+            auto = remark_for_row(hit)
+            remark = auto or _text(hit, "sheet_result")
+            token = str(remark).strip().lower()
+            remark_style = sty_cell
+            if token == "not ok":
+                remark_style = sty_nok
+                body_bg.append(("BACKGROUND", (13, row_i), (13, row_i), fail_bg))
+            elif token == "ok":
+                remark_style = sty_ok
+                body_bg.append(("BACKGROUND", (13, row_i), (13, row_i), ok_bg))
+            act_cells = []
+            for i, v in enumerate(vals[:6]):
+                status = status_for_actual(hit, v)
+                if status == "fail":
+                    act_cells.append(P(v, sty_act_fail))
+                    body_bg.append(("BACKGROUND", (7 + i, row_i), (7 + i, row_i), fail_bg))
+                elif status in {"pass", "boundary"}:
+                    act_cells.append(P(v, sty_act_ok))
+                    body_bg.append(("BACKGROUND", (7 + i, row_i), (7 + i, row_i), ok_bg))
+                else:
+                    act_cells.append(P(v, sty_fill if i == 0 and v else sty_cell))
             line = [
                 P(_text(hit, "balloon_no"), sty_cell),
                 P(_param_label(_text(hit, "characteristic")), sty_cell),
@@ -927,18 +1019,28 @@ def _tata_exact_pdf(meta: dict, spec: dict, by_page: dict[int, list[dict]], keys
                 P(_text(hit, "tol_text"), sty_cell),
                 P(_text(hit, "instrument"), sty_cell),
                 P(_text(hit, "instrument_id"), sty_cell),
-                *[P(v, sty_fill if i == 0 and v else sty_cell) for i, v in enumerate(vals[:6])],
-                P(_text(hit, "sheet_result"), sty_cell),
+                *act_cells,
+                P(remark, remark_style),
             ]
             body.append(line)
             row_i += 1
 
         data_tbl = Table(body, colWidths=col_w, repeatRows=2)
-        data_tbl.setStyle(grid_style(body_spans + body_bg))
+        last_body = max(1, row_i - 1)
+        data_tbl.setStyle(
+            grid_style(
+                body_spans
+                + body_bg
+                + [
+                    ("BOX", (7, 0), (12, last_body), 1.5, ink),
+                    ("SPAN", (8, 1), (12, 1)),
+                ]
+            )
+        )
         blocks.append(data_tbl)
         blocks.append(Spacer(1, 3))
 
-        if page_no == 1:
+        if index == 0:
             vis = Table(
                 [[P(f"Visual Inspection : {meta.get('visual_inspection') or ''}", sty_val)]],
                 colWidths=[usable],
@@ -962,7 +1064,7 @@ def _tata_exact_pdf(meta: dict, spec: dict, by_page: dict[int, list[dict]], keys
         remarks.setStyle(grid_style())
         blocks.append(remarks)
 
-        if page_no == 1:
+        if index == 0:
             note = Table(
                 [[P("Note : Please capture all Notes from the drawing", sty_foot)]],
                 colWidths=[usable],
@@ -979,9 +1081,18 @@ def _tata_exact_pdf(meta: dict, spec: dict, by_page: dict[int, list[dict]], keys
                 ]
             ],
             colWidths=[usable * 0.36, usable * 0.36, usable * 0.28],
-            rowHeights=[12 * mm],
+            rowHeights=[18 * mm],
         )
-        sig.setStyle(grid_style([("VALIGN", (0, 0), (-1, -1), "TOP")]))
+        sig.setStyle(
+            grid_style(
+                [
+                    ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                    ("BOX", (0, 0), (0, 0), 1.5, ink),
+                    ("BOX", (1, 0), (1, 0), 1.5, ink),
+                    ("BOX", (2, 0), (2, 0), 1.5, ink),
+                ]
+            )
+        )
         blocks.append(sig)
         blocks.append(Spacer(1, 2))
         foot = Table(
@@ -989,7 +1100,7 @@ def _tata_exact_pdf(meta: dict, spec: dict, by_page: dict[int, list[dict]], keys
                 [
                     P("HQA-TMP12-v3.0", sty_foot),
                     P("Internal use only", ParagraphStyle("mid", parent=sty_foot, alignment=1, fontName="Helvetica-Oblique")),
-                    P(f"{page_no} of {total}", ParagraphStyle("right", parent=sty_foot, alignment=2)),
+                    P(f"{index + 1} of {total_sheets}", ParagraphStyle("right", parent=sty_foot, alignment=2)),
                 ]
             ],
             colWidths=[usable * 0.33, usable * 0.34, usable * 0.33],
@@ -1005,8 +1116,9 @@ def _tata_exact_pdf(meta: dict, spec: dict, by_page: dict[int, list[dict]], keys
         )
         blocks.append(foot)
 
-        # Shrink whole sheet onto one landscape page (never half-up / half-down).
-        flow.append(KeepInFrame(usable, frame_h, blocks, mode="shrink", hAlign="LEFT", vAlign="TOP"))
+        # Same as Excel print: full column width, natural height (no shrink-to-fit).
+        # Extra rows continue on the next landscape page instead of compressing the sheet.
+        flow.extend(blocks)
         if index < len(pages) - 1:
             flow.append(PageBreak())
 

@@ -1,4 +1,5 @@
-from app.checks import evaluate
+from app.checks import evaluate, remark_for_row, status_for_actual
+from app.html_report import _number_tata_sheets
 
 
 GAGES = [
@@ -92,6 +93,25 @@ def test_dash_is_not_applicable():
     verdict = evaluate(_row(nominal="20", tol_plus=None, tol_minus=None, m1="—", m2="OK"), GAGES)
     assert verdict.m1_status == "na"
     assert verdict.result == "pass"
+
+
+def test_actual_within_tolerance_remarks_ok():
+    assert remark_for_row(_row(m1="10.02", m2="10.01")) == "OK"
+    assert remark_for_row(_row(m1="10.06")) == "Not OK"
+    assert remark_for_row(_row(nominal="20", tol_plus=None, tol_minus=None, tol_text="±0.5", m1="20.4")) == "OK"
+    assert remark_for_row(_row(nominal="20", tol_plus=None, tol_minus=None, tol_text="±0.5", m1="20.6")) == "Not OK"
+    assert remark_for_row(_row(m1="")) == ""
+    assert status_for_actual(_row(m1="10.02"), "10.02") == "pass"
+    assert status_for_actual(_row(m1="10.06"), "10.06") == "fail"
+    assert status_for_actual(
+        _row(nominal="20", tol_plus=None, tol_minus=None, tol_text="±0.5"), "20.4"
+    ) == "pass"
+    assert evaluate(_row(nominal="20", tol_plus=None, tol_minus=None, tol_text="±0.5", m1="20.6")).result == "fail"
+
+
+def test_generated_sheet_numbers_match_sheet_count():
+    sheets = _number_tata_sheets([{"rows": []}, {"rows": []}, {"sheet_no": "5 OF 5", "rows": []}])
+    assert [sheet["sheet_no"] for sheet in sheets] == ["1 OF 3", "2 OF 3", "3 OF 3"]
 
 
 def test_hyphen_row_stays_a_hyphen():

@@ -15,7 +15,7 @@ from sqlalchemy import func, inspect, select, text
 from sqlalchemy.orm import Session
 
 from app.auth import PRESET_ROLES, aware, hash_password, header_label, role_label, session_expiry, verify_password
-from app.checks import evaluate
+from app.checks import evaluate, remark_for_row
 from app.database import DATA, database_info, database_url, make_engine, session_factory
 from app.exports import build_csv, build_pdf, build_xlsx, filter_rows
 from app.dynamic_export import build_dynamic_pdf, build_dynamic_xlsx
@@ -690,6 +690,10 @@ def row_dict(row: BalloonRow | dict, instruments: list[dict]) -> dict:
     }
     verdict = evaluate(data, instruments)
     data = dict(data)
+    auto_remark = remark_for_row(data)
+    current_remark = str(data.get("sheet_result") or "").strip()
+    if auto_remark and current_remark in {"", "OK", "Not OK"}:
+        data["sheet_result"] = auto_remark
     data.update(
         {
             "result": verdict.result,

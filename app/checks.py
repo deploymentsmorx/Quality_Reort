@@ -196,13 +196,83 @@ def _outside_range(instrument: dict | None, values: list) -> bool:
     return any(number < float(low) - 1e-9 or number > float(high) + 1e-9 for number in numbers)
 
 
+def _tol_pair_from_text(tol_text) -> tuple[float | None, float | None]:
+    text = str(tol_text or "").strip()
+    if not text or text in NA_WORDS:
+        return None, None
+    bilateral = re.match(r"^(?:±|\+/-|\+/?-)\s*(\d+(?:[.,]\d+)?)$", text)
+    if bilateral:
+        amount = float(bilateral.group(1).replace(",", "."))
+        return amount, amount
+    unequal = re.match(
+        r"^\+\s*(\d+(?:[.,]\d+)?)\s*/\s*-\s*(\d+(?:[.,]\d+)?)$",
+        text,
+    )
+    if unequal:
+        return (
+            float(unequal.group(1).replace(",", ".")),
+            float(unequal.group(2).replace(",", ".")),
+        )
+    amount = parse_tol(text)
+    if amount is None:
+        return None, None
+    return amount, amount
+
+
+def row_limits(data: dict):
+    """Nominal ± tolerance from Dim/Tol columns or a combined specification cell."""
+    nominal = data.get("nominal") or data.get("s") or ""
+    plus = data.get("tol_plus")
+    minus = data.get("tol_minus")
+    tol_text = data.get("tol_text") or data.get("t") or ""
+    if plus is None and minus is None and str(tol_text).strip():
+        combined = f"{str(nominal).strip()} {str(tol_text).strip()}".strip()
+        _, plus, minus = split_nominal(combined, None, None)
+        if plus is None and minus is None:
+            plus, minus = _tol_pair_from_text(tol_text)
+    return _limits(nominal, plus, minus)
+
+
+def _measurement_values(data: dict) -> list:
+    values = []
+    for index in range(1, 11):
+        raw = data.get(f"m{index}")
+        if raw is not None and str(raw).strip():
+            values.append(raw)
+    extra = data.get("v")
+    if isinstance(extra, (list, tuple)):
+        for raw in extra:
+            if raw is not None and str(raw).strip() and raw not in values:
+                values.append(raw)
+    return values
+
+
+def status_for_actual(data: dict, raw) -> str:
+    """pass / fail / boundary / … for one Actual cell against Specification ± Tol."""
+    if raw is None or str(raw).strip() == "":
+        return "empty"
+    nominal_text, _lsl, _usl, plus, minus = row_limits(data)
+    return _one_measurement(raw, parse_number(nominal_text), plus, minus)[0]
+
+
+def remark_for_row(data: dict) -> str:
+    """OK / Not OK from Actual vs Specification ± tolerance. Blank when nothing to check."""
+    values = _measurement_values(data)
+    if not values:
+        return ""
+    statuses = [status_for_actual(data, raw) for raw in values]
+    if any(status == "fail" for status in statuses):
+        return "Not OK"
+    if any(status in {"pass", "boundary"} for status in statuses) and not any(
+        status == "review" for status in statuses
+    ):
+        return "OK"
+    return ""
+
+
 def evaluate(data: dict, instruments: list[dict] | None = None) -> Verdict:
     instruments = instruments or []
-    nominal_text, lsl, usl, plus, minus = _limits(
-        data.get("nominal") or "",
-        data.get("tol_plus"),
-        data.get("tol_minus"),
-    )
+    nominal_text, lsl, usl, plus, minus = row_limits(data)
     nominal_number = parse_number(nominal_text)
     m1_status, m1_reason = _one_measurement(data.get("m1"), nominal_number, plus, minus)
     m2_status, m2_reason = _one_measurement(data.get("m2"), nominal_number, plus, minus)

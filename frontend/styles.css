@@ -478,6 +478,8 @@ td.measure input, td.tol input, td.nominal input, td.balloon input, td.page inpu
 td.page input { min-width: 3rem; }
 td.sheet-result { min-width: 5.5rem; }
 td.sheet-result input { text-align: center; font-weight: 600; }
+td.sheet-result.nok input { color: #b91c1c; background: #fecaca; }
+td.sheet-result.ok input { color: #166534; background: #bbf7d0; }
 td.status { min-width: 11rem; padding: 0.35rem 0.45rem; font-size: 0.78rem; }
 .pill-result { font-weight: 600; display: block; }
 .why { display: block; color: var(--muted); margin-top: 0.1rem; }

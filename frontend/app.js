@@ -117,7 +117,21 @@ function splitNominal(nominal, tolPlus, tolMinus) {
 }
 
 function band(row) {
-  const [nominalText, plus, minus] = splitNominal(row.nominal, row.tol_plus, row.tol_minus);
+  let [nominalText, plus, minus] = splitNominal(row.nominal, row.tol_plus, row.tol_minus);
+  const tolText = String(row.tol_text || row.t || "").trim();
+  if (plus == null && minus == null && tolText) {
+    const combined = `${String(row.nominal || "").trim()} ${tolText}`.trim();
+    [nominalText, plus, minus] = splitNominal(combined, null, null);
+    if (plus == null && minus == null) {
+      const bilateral = tolText.match(/^(?:±|\+\/-|\+\/?-)\s*(\d+(?:[.,]\d+)?)$/);
+      if (bilateral) {
+        const amount = Number(bilateral[1].replace(",", "."));
+        plus = amount;
+        minus = amount;
+        nominalText = String(row.nominal || "").trim();
+      }
+    }
+  }
   return { nominal: parseNumber(nominalText), plus, minus };
 }
 
@@ -183,7 +197,41 @@ function evaluate(row) {
   row.m2_status = m2Status;
   row.range_warning = false;
   row.reasons = reasons;
+  applyAutoRemark(row);
   return row;
+}
+
+function remarkForRow(row) {
+  const values = [];
+  for (let i = 1; i <= 10; i += 1) {
+    const raw = row[`m${i}`];
+    if (raw != null && String(raw).trim()) values.push(raw);
+  }
+  if (!values.length) return "";
+  const { nominal, plus, minus } = band(row);
+  let ok = true;
+  let any = false;
+  values.forEach((raw) => {
+    const [status] = measurementStatus(raw, nominal, plus, minus);
+    if (status === "fail") {
+      ok = false;
+      any = true;
+    } else if (status === "pass" || status === "boundary") {
+      any = true;
+    } else if (status === "review") {
+      any = false;
+    }
+  });
+  if (!any) return "";
+  return ok ? "OK" : "Not OK";
+}
+
+function applyAutoRemark(row) {
+  const auto = remarkForRow(row);
+  const current = String(row.sheet_result || "").trim();
+  const wasAuto = current === "" || current === "OK" || current === "Not OK";
+  if (auto && wasAuto) row.sheet_result = auto;
+  else if (!auto && wasAuto) row.sheet_result = "";
 }
 
 function paintRow(tr, row) {
@@ -202,9 +250,18 @@ function paintRow(tr, row) {
   }
   tr.querySelectorAll("td[data-measure]").forEach((cell) => {
     cell.classList.remove("cell-pass", "cell-boundary", "cell-fail", "cell-missed", "cell-review", "cell-na");
-    const status = row[cell.dataset.measure === "m1" ? "m1_status" : "m2_status"];
+    const key = cell.dataset.measure;
+    const status = key === "m1" ? row.m1_status : key === "m2" ? row.m2_status : measurementStatus(row[key], band(row).nominal, band(row).plus, band(row).minus)[0];
     if (status && status !== "empty") cell.classList.add(`cell-${status}`);
   });
+  const remarkCell = tr.querySelector("td.sheet-result");
+  if (remarkCell) {
+    const input = remarkCell.querySelector("input");
+    if (input && input.value !== (row.sheet_result || "")) input.value = row.sheet_result || "";
+    const remark = String(row.sheet_result || "").toLowerCase();
+    remarkCell.classList.toggle("nok", remark === "not ok");
+    remarkCell.classList.toggle("ok", remark === "ok");
+  }
   updateCounts();
 }
 
@@ -237,10 +294,10 @@ function field(row, name, className, listId) {
   input.dataset.field = name;
   input.autocomplete = "off";
   if (listId) input.setAttribute("list", listId);
-  if (["m1", "m2", "nominal", "tol_plus", "tol_minus"].includes(name)) input.inputMode = "decimal";
+  if (["m1", "m2", "nominal", "tol_plus", "tol_minus"].includes(name) || /^m\d+$/.test(name)) input.inputMode = "decimal";
   input.addEventListener("input", () => onEdit(row, name, input.value, input.closest("tr")));
   td.append(input);
-  if (name === "m1" || name === "m2") td.dataset.measure = name;
+  if (name === "m1" || name === "m2" || className === "measure" || /^m\d+$/.test(name)) td.dataset.measure = name;
   return td;
 }
 
@@ -316,6 +373,9 @@ function renderGrid() {
         cells.push(field(row, "instrument_id", "instrument"));
       }
       observationFields().forEach((name) => cells.push(field(row, name, "measure")));
+      if (tata || pooja || ieMech) {
+        cells.push(field(row, "sheet_result", "sheet-result"));
+      }
     }
     tr.append(...cells);
     const actions = document.createElement("td");
@@ -497,7 +557,7 @@ function applyFormatChrome() {
   } else if (family === "tmx") {
     heads = ["Sl no", "Parameter Description", "Dim", "Tol", "Instrument Used", ...labels, ""];
   } else if (tata || pooja || ieMech) {
-    heads = ["Sr", "Parameters", "Specification", "Zone", "Tol.", "Instrument", "Inst. ID", ...labels, ""];
+    heads = ["Sr", "Parameters", "Specification", "Zone", "Tol.", "Instrument", "Inst. ID", ...labels, "Remarks", ""];
   } else if (family === "mechanical") {
     heads = ["Sr", "Parameters", "Specification", "Zone", "Tol.", "Instrument", ...labels, ""];
   } else if (named && labels.length) {

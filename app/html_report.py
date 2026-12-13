@@ -8,6 +8,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from app.checks import remark_for_row
 from app.html_export_trim import rows_for_export
 from app.html_format_loader import _pack, template_path
 from app.incoming_formats import FORMATS, observation_keys
@@ -205,7 +206,7 @@ def _fill_tmx(pack: dict, job: dict, rows: list[dict]) -> dict:
                 continue
             item["a"] = _text(hit, "m1") or item.get("a", "")
             item["b"] = _text(hit, "m2") or item.get("b", "")
-            item["r"] = _text(hit, "sheet_result") or item.get("r", "")
+            item["r"] = remark_for_row(hit) or _text(hit, "sheet_result") or item.get("r", "")
     pages = _prune_tmx_pages(pages)
     return {"header": header, "pages": pages}
 
@@ -263,7 +264,7 @@ def _fill_tata(pack: dict, job: dict, rows: list[dict]) -> dict:
     header["test"] = _sheet(job, "test_reports")
     header["prev"] = _sheet(job, "previous_fai")
     header["visual"] = _sheet(job, "visual_inspection")
-    header["sheet"] = _sheet(job, "sheet_no")
+    header["sheet"] = ""
 
     # Build one output sheet per uploaded page from THIS scan only (no static Pitch/part rows).
     by_page: dict[int, list[dict]] = {}
@@ -281,14 +282,9 @@ def _fill_tata(pack: dict, job: dict, rows: list[dict]) -> dict:
                 item["rmk"] = ""
                 item.pop("sec", None)
     else:
-        total_pages = len(by_page)
         for page in sorted(by_page):
             sheet_rows = []
-            page_sheet = ""
             for hit in by_page[page]:
-                note = _text(hit, "ocr_note")
-                if note and ("OF" in note.upper() or "of" in note) and not page_sheet:
-                    page_sheet = note
                 balloon = _text(hit, "balloon_no").upper()
                 param = _text(hit, "characteristic")
                 area = _text(hit, "work_area")
@@ -318,6 +314,7 @@ def _fill_tata(pack: dict, job: dict, rows: list[dict]) -> dict:
                 vals = [_text(hit, key) for key in ("m1", "m2", "m3", "m4", "m5", "m6")]
                 while len(vals) < 6:
                     vals.append("")
+                auto = remark_for_row(hit)
                 sheet_rows.append(
                     {
                         "sl": balloon if balloon != "SEC" else "",
@@ -328,15 +325,15 @@ def _fill_tata(pack: dict, job: dict, rows: list[dict]) -> dict:
                         "i": _text(hit, "instrument"),
                         "id": _text(hit, "instrument_id"),
                         "v": vals[:6],
-                        "rmk": _text(hit, "sheet_result"),
+                        "rmk": auto or _text(hit, "sheet_result"),
                     }
                 )
-            if not page_sheet:
-                page_sheet = header.get("sheet") or f"{page} OF {total_pages}"
-            if page == sorted(by_page)[0] and not header.get("sheet"):
-                header["sheet"] = page_sheet
-            sheets.append({"rows": sheet_rows, "sheet_no": page_sheet})
-    sheets = _prune_tata_sheets(sheets)
+            sheets.append({"rows": sheet_rows, "sheet_no": ""})
+    sheets = _number_tata_sheets(_prune_tata_sheets(sheets))
+    if sheets:
+        header["sheet"] = sheets[0]["sheet_no"]
+    else:
+        header["sheet"] = "1 OF 1"
     return {"header": header, "sheets": sheets}
 
 
@@ -391,7 +388,7 @@ def _fill_ie(pack: dict, job: dict, rows: list[dict]) -> dict:
             item["i"] = _text(hit, "instrument") or item.get("i", "")
             item["id"] = _text(hit, "instrument_id") or item.get("id", "")
             item["v"] = _text(hit, "m1")
-            item["rmk"] = _text(hit, "sheet_result")
+            item["rmk"] = remark_for_row(hit) or _text(hit, "sheet_result")
     return {"header": header, "sheets": sheets}
 
 
@@ -439,7 +436,7 @@ def _fill_tld_mini(pack: dict, job: dict, rows: list[dict]) -> dict:
         item["i"] = _text(hit, "instrument")
         item["a"] = _text(hit, "m1")
         item["b"] = _text(hit, "m2")
-        item["r"] = _text(hit, "sheet_result")
+        item["r"] = remark_for_row(hit) or _text(hit, "sheet_result")
         item["rmk"] = _text(hit, "ocr_note")
     return {"header": header, "rows": items}
 
@@ -489,7 +486,7 @@ def _fill_ctq(pack: dict, job: dict, rows: list[dict]) -> dict:
             item["i"] = _text(hit, "instrument")
             item["a"] = _text(hit, "m1")
             item["b"] = _text(hit, "m2")
-            item["r"] = _text(hit, "sheet_result")
+            item["r"] = remark_for_row(hit) or _text(hit, "sheet_result")
             item["rmk"] = _text(hit, "ocr_note")
     return {"header": header, "pages": pages}
 
@@ -565,6 +562,14 @@ def _prune_tata_sheets(sheets: list[dict]) -> list[dict]:
     return sheets
 
 
+def _number_tata_sheets(sheets: list[dict]) -> list[dict]:
+    """Header and footer use the generated sheet count, not OCR '1 OF 5' text."""
+    total = len(sheets) or 1
+    for index, sheet in enumerate(sheets, start=1):
+        sheet["sheet_no"] = f"{index} OF {total}"
+    return sheets
+
+
 def _payload(kind: str, job: dict, rows: list[dict]) -> dict:
     pack = _pack()
     spec = FORMATS[kind]
@@ -613,7 +618,8 @@ def _inject_pdf_styles(html: str, kind: str) -> str:
 .brand td.right { width: 30% !important; text-align: right !important; }
 .brand .wordmark { height: 26px !important; max-width: 100% !important; }
 .brand .logo { height: 48px !important; }
-table.data { min-width: 0 !important; width: 100% !important; }
+table.data { min-width: 0 !important; width: 100% !important; outline: 3px solid #111 !important; }
+.sheet { border: none !important; }
 """
     patch = f"""
 <style id="ie-pdf-fit">
