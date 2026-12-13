@@ -504,7 +504,7 @@ def _tata_exact_xlsx(meta: dict, spec: dict, by_page: dict[int, list[dict]], key
             sheet.add_image(_xlsx_png(wordmark, 32), "A1")
         if logo.is_file():
             # Column M = one cell left of last column N.
-            sheet.add_image(_xlsx_png(logo, 40), "M1")
+            sheet.add_image(_xlsx_png(logo, 36), "L1")
         row = 3
 
         loc = meta.get("company_name") or "ECity/Vemagal"
