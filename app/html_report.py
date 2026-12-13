@@ -602,13 +602,17 @@ def _inject_pdf_styles(html: str, kind: str) -> str:
     """Do not override template colours/fonts — only hide the edit bar for PDF."""
     landscape = kind in {"tata_mechanical", "pooja_mechanical", "ie_mechanical", "tld_mini_gse2"}
     page = "A4 landscape" if landscape else "A4"
-    sheet = (
-        ".sheet { max-width: none !important; width: 100% !important; min-width: 0 !important; "
-        "margin: 0 auto !important; page-break-after: always !important; page-break-inside: avoid !important; "
-        "break-after: page !important; break-inside: avoid !important; }"
-        if landscape
-        else ".sheet { page-break-after: always !important; page-break-inside: avoid !important; }"
-    )
+    # TATA keeps the 1280px web layout and is scaled onto A4 later — do not reflow to 100%.
+    if kind == "tata_mechanical":
+        sheet = ".sheet { page-break-after: always !important; page-break-inside: avoid !important; }"
+    elif landscape:
+        sheet = (
+            ".sheet { max-width: none !important; width: 100% !important; min-width: 0 !important; "
+            "margin: 0 auto !important; page-break-after: always !important; page-break-inside: avoid !important; "
+            "break-after: page !important; break-inside: avoid !important; }"
+        )
+    else:
+        sheet = ".sheet { page-break-after: always !important; page-break-inside: avoid !important; }"
     brand = ""
     if kind == "tata_mechanical":
         brand = """
@@ -643,7 +647,7 @@ def _pdf_page_rect(kind: str):
         full = fitz.paper_rect("a4-l")
     else:
         full = fitz.paper_rect("a4")
-    inset = 10
+    inset = 8
     content = full + (inset, inset, -inset, -inset)
     return full, content
 
@@ -712,28 +716,66 @@ body { margin: 0 !important; background: #fff !important; }
     )
 
 
+def _sheet_content_clip(tpage, page_w: float, page_h: float):
+    import pymupdf as fitz
+
+    box = None
+
+    def include(rect) -> None:
+        nonlocal box
+        if rect is None:
+            return
+        item = fitz.Rect(rect)
+        if item.is_empty or item.width <= 0 or item.height <= 0:
+            return
+        # Ignore a full-page background wash.
+        if item.width >= page_w * 0.98 and item.height >= page_h * 0.90:
+            return
+        box = item if box is None else (box | item)
+
+    for block in tpage.get_text("blocks") or []:
+        include(block[:4])
+    try:
+        for image in tpage.get_image_info() or []:
+            include(image.get("bbox"))
+    except Exception:
+        pass
+    for drawing in tpage.get_drawings() or []:
+        include(drawing.get("rect"))
+    if box is None:
+        return fitz.Rect(0, 0, page_w, min(page_h, 900))
+    pad = 10
+    return fitz.Rect(
+        max(0, box.x0 - pad),
+        max(0, box.y0 - pad),
+        min(page_w, box.x1 + pad),
+        min(page_h, box.y1 + pad),
+    )
+
+
 def _pdf_place_sheet_on_page(page, content_rect, block: str, fit_css: str) -> None:
-    """Draw one sheet like the web preview: render at 1280px, then fit onto A4 without reflow."""
+    """Render the sheet at web size, then scale the whole bitmap onto A4 so nothing is cropped."""
     import pymupdf as fitz
 
     tmp = fitz.open()
     try:
-        # PyMuPDF HTML treats CSS px as points; match the 1280px filled template.
-        width = 1280
-        height = 2000
+        # Wider/taller than the 1280px template so outlines and logos are not clipped.
+        width = 1600
+        height = 2600
         tpage = tmp.new_page(width=width, height=height)
-        tpage.insert_htmlbox(tpage.rect, block, css=fit_css, scale_low=1)
-        y_bottom = 80
-        text_blocks = tpage.get_text("blocks") or []
-        if text_blocks:
-            y_bottom = max(item[3] for item in text_blocks) + 20
-        for drawing in tpage.get_drawings() or []:
-            rect = drawing.get("rect")
-            if rect is None or rect.height > height * 0.85:
-                continue
-            y_bottom = max(y_bottom, rect.y1 + 8)
-        clip = fitz.Rect(0, 0, width, min(height, max(80, y_bottom)))
-        page.show_pdf_page(content_rect, tmp, 0, clip=clip, keep_proportion=True)
+        tpage.insert_htmlbox(tpage.rect, block, css=fit_css, scale_low=0)
+        clip = _sheet_content_clip(tpage, width, height)
+        pix = tpage.get_pixmap(matrix=fitz.Matrix(1.4, 1.4), clip=clip, alpha=False)
+        if pix.width < 8 or pix.height < 8:
+            page.show_pdf_page(content_rect, tmp, 0, clip=clip, keep_proportion=True)
+            return
+        scale = min(content_rect.width / pix.width, content_rect.height / pix.height)
+        dest_w = pix.width * scale
+        dest_h = pix.height * scale
+        left = content_rect.x0 + (content_rect.width - dest_w) / 2
+        top = content_rect.y0 + (content_rect.height - dest_h) / 2
+        dest = fitz.Rect(left, top, left + dest_w, top + dest_h)
+        page.insert_image(dest, stream=pix.tobytes("jpeg", jpg_quality=82))
     finally:
         tmp.close()
 
