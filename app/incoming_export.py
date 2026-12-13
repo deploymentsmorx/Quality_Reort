@@ -497,7 +497,7 @@ def _tata_exact_xlsx(meta: dict, spec: dict, by_page: dict[int, list[dict]], key
             img.height = 48
             img.width = max(1, int(ow * (48 / max(oh, 1))))
             # Last used columns (M–N), not the centre of the sheet.
-            sheet.add_image(img, "M1")
+            sheet.add_image(img, "L1")
         row = 3
 
         loc = meta.get("company_name") or "ECity/Vemagal"
