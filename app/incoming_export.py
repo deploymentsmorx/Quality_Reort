@@ -482,22 +482,22 @@ def _tata_exact_xlsx(meta: dict, spec: dict, by_page: dict[int, list[dict]], key
             sheet.column_dimensions[get_column_letter(index)].width = width
 
         row = 1
-        sheet.merge_cells(start_row=row, start_column=1, end_row=row + 1, end_column=8)
-        sheet.merge_cells(start_row=row, start_column=9, end_row=row + 1, end_column=14)
-        sheet.row_dimensions[row].height = 22
-        sheet.row_dimensions[row + 1].height = 22
+        sheet.merge_cells(start_row=row, start_column=1, end_row=row + 1, end_column=14)
+        sheet.row_dimensions[row].height = 26
+        sheet.row_dimensions[row + 1].height = 26
         if wordmark.is_file():
             img = XLImage(str(wordmark))
             ow, oh = float(img.width or 220), float(img.height or 28)
-            img.height = 28
-            img.width = max(1, int(ow * (28 / max(oh, 1))))
+            img.height = 32
+            img.width = max(1, int(ow * (32 / max(oh, 1))))
             sheet.add_image(img, "A1")
         if logo.is_file():
             img = XLImage(str(logo))
             ow, oh = float(img.width or 80), float(img.height or 48)
             img.height = 48
             img.width = max(1, int(ow * (48 / max(oh, 1))))
-            sheet.add_image(img, "I1")
+            # Last used columns (M–N), not the centre of the sheet.
+            sheet.add_image(img, "M1")
         row = 3
 
         loc = meta.get("company_name") or "ECity/Vemagal"
