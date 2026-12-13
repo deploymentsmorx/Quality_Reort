@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 
 from openpyxl import Workbook
+from openpyxl.drawing.image import Image as XLImage
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from reportlab.lib import colors
@@ -430,10 +431,24 @@ def _tata_logo_paths() -> tuple:
     return assets / "tata_wordmark.png", assets / "tata_logo.png"
 
 
+def _xlsx_png(path, height_px: int):
+    """Resize the PNG so Excel cannot keep the original 200px width."""
+    from PIL import Image as PILImage
+
+    raw = PILImage.open(path).convert("RGBA")
+    ratio = height_px / max(raw.height, 1)
+    size = (max(1, int(raw.width * ratio)), height_px)
+    out = io.BytesIO()
+    raw.resize(size, PILImage.Resampling.LANCZOS).save(out, format="PNG")
+    out.seek(0)
+    img = XLImage(out)
+    img.width = size[0]
+    img.height = size[1]
+    return img
+
+
 def _tata_exact_xlsx(meta: dict, spec: dict, by_page: dict[int, list[dict]], keys: list[str], total: int) -> bytes:
     """Excel layout matching Word/HTML/PDF TATA sheet, including logos and section banners."""
-    from openpyxl.drawing.image import Image as XLImage
-
     book = Workbook()
     thin = Border(
         left=Side(style="thin", color="111111"),
@@ -486,18 +501,10 @@ def _tata_exact_xlsx(meta: dict, spec: dict, by_page: dict[int, list[dict]], key
         sheet.row_dimensions[row].height = 26
         sheet.row_dimensions[row + 1].height = 26
         if wordmark.is_file():
-            img = XLImage(str(wordmark))
-            ow, oh = float(img.width or 220), float(img.height or 28)
-            img.height = 32
-            img.width = max(1, int(ow * (32 / max(oh, 1))))
-            sheet.add_image(img, "A1")
+            sheet.add_image(_xlsx_png(wordmark, 32), "A1")
         if logo.is_file():
-            img = XLImage(str(logo))
-            ow, oh = float(img.width or 80), float(img.height or 48)
-            img.height = 48
-            img.width = max(1, int(ow * (48 / max(oh, 1))))
-            # Last used columns (M–N), not the centre of the sheet.
-            sheet.add_image(img, "L1")
+            # Column M = one cell left of last column N.
+            sheet.add_image(_xlsx_png(logo, 40), "M1")
         row = 3
 
         loc = meta.get("company_name") or "ECity/Vemagal"
