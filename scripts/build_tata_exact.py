@@ -46,7 +46,7 @@ td.ok{{color:#166534 !important;font-weight:700;background:#cfeedd}}
 .foot .right{{text-align:right}}
 #root{{overflow-x:auto;-webkit-overflow-scrolling:touch}}
 @media print{{body{{background:#fff}}.bar{{display:none}}.sheet{{margin:0;border:none;outline:none;max-width:none;width:100%;min-width:0;padding:4px;page-break-after:always}}table.data{{width:100%;min-width:0;table-layout:fixed;outline:3px solid #000}}@page{{size:A4 landscape;margin:6mm}}}}
-</style></head><body><div class="bar"><b>TATA Advance System – Inspection Report Mechanical</b><span>Exact Word / HQA-TMP12-v3.0</span><button onclick="window.print()">Print / Save PDF</button></div><div id="root" contenteditable="true" spellcheck="false"></div>
+</style></head><body><div class="bar"><b>TATA Advance System – Inspection Report Mechanical</b><span>Exact Word / HQA-TMP12-v3.0 · edit Actual vs Spec±Tol for live green/red</span><button onclick="window.print()">Print / Save PDF</button></div><div id="root" spellcheck="false"></div>
 <script>
 const WM="data:image/png;base64,{WM}";
 const LG="data:image/png;base64,{LG}";
@@ -171,23 +171,28 @@ function build(){{
  }}).join("");
 }}
 function bindActuals(root){{
+ const onEdit=(ev)=>{{
+  const td=ev.target&&ev.target.closest?ev.target.closest("td"):null;
+  if(!td) return;
+  const tr=td.parentElement;
+  if(!tr) return;
+  const cells=[...tr.children];
+  if(cells.length<14) return;
+  const idx=cells.indexOf(td);
+  if(!(td.classList.contains("act")||td.classList.contains("spec")||td.classList.contains("tol")||td.classList.contains("rmk")||[2,4,7,8,9,10,11,12,13].includes(idx))) return;
+  const r={{s:cells[2].innerText,t:cells[4].innerText,v:cells.slice(7,13).map(c=>c.innerText.trim())}};
+  const txt=autoRmk(r);
+  const rmk=cells[13];
+  const cur=(rmk.innerText||"").trim();
+  if(cur===""||cur==="OK"||cur==="Not OK") rmk.textContent=txt;
+  paintRowActuals(tr);
+ }};
  root.querySelectorAll("table.data").forEach(tbl=>{{
-  tbl.addEventListener("input",(ev)=>{{
-   const td=ev.target.closest("td");
-   if(!td||!(td.classList.contains("act")||td.classList.contains("spec")||td.classList.contains("tol"))) return;
-   const tr=td.parentElement;
-   const cells=[...tr.children];
-   if(cells.length<14) return;
-   const r={{s:cells[2].innerText,t:cells[4].innerText,v:cells.slice(7,13).map(c=>c.innerText.trim())}};
-   const txt=autoRmk(r);
-   const rmk=cells[13];
-   const cur=(rmk.innerText||"").trim();
-   if(cur===""||cur==="OK"||cur==="Not OK"){{
-    rmk.textContent=txt;
-   }}
-   paintRowActuals(tr);
-  }});
+  tbl.addEventListener("input",onEdit);
+  tbl.addEventListener("keyup",onEdit);
+  tbl.addEventListener("paste",(ev)=>setTimeout(()=>onEdit(ev),0));
  }});
+ root.querySelectorAll("table.data tr").forEach(tr=>{{ if(tr.children.length>=14) paintRowActuals(tr); }});
 }}
 document.getElementById("root").innerHTML=build();
 bindActuals(document.getElementById("root"));

@@ -597,12 +597,16 @@ function augmentPreviewHtmlForEditing(html) {
   const editCss = `
 <style id="ie-apk-edit">
 html, body { -webkit-user-select: text !important; user-select: text !important; }
-#root, [contenteditable], [contenteditable="true"], td[contenteditable], span[contenteditable] {
+/* Cell-level edit only — whole #root contenteditable breaks live green/red on APK. */
+#root { -webkit-user-modify: read-only !important; }
+[contenteditable], [contenteditable="true"], td[contenteditable], span[contenteditable] {
   -webkit-user-select: text !important;
   user-select: text !important;
   -webkit-user-modify: read-write !important;
   cursor: text;
 }
+td.nok, td.nok[contenteditable] { color:#b91c1c !important; font-weight:700; background:#ffc5c0 !important; }
+td.ok, td.ok[contenteditable] { color:#166534 !important; font-weight:700; background:#cfeedd !important; }
 .bar button { -webkit-user-select: none; user-select: none; -webkit-user-modify: read-only; cursor: pointer; }
 </style>`;
   if (/<\/head>/i.test(html)) return html.replace(/<\/head>/i, `${editCss}</head>`);
@@ -631,16 +635,125 @@ async function persistPreviewHtml() {
   return true;
 }
 
+function wireLiveTolerancePaint(doc) {
+  const num = (v) => {
+    const n = parseFloat(String(v ?? "").replace(",", ".").replace(/[°º˚]/g, ""));
+    return Number.isFinite(n) ? n : null;
+  };
+  const parseTol = (spec, tol) => {
+    const s = String(spec ?? "").trim();
+    const t = String(tol ?? "").trim();
+    const both = `${s} ${t}`.trim();
+    const bi = both.match(/^([+-]?\d+(?:[.,]\d+)?)\s*(?:±|\+\/-|\+\/?-)\s*(\d+(?:[.,]\d+)?)$/);
+    if (bi) {
+      const n = num(bi[1]);
+      const a = Math.abs(num(bi[2]));
+      return { lo: n - a, hi: n + a };
+    }
+    const un = both.match(/^([+-]?\d+(?:[.,]\d+)?)\s*\+\s*(\d+(?:[.,]\d+)?)\s*\/\s*-\s*(\d+(?:[.,]\d+)?)$/);
+    if (un) {
+      const n = num(un[1]);
+      return { lo: n - Math.abs(num(un[3])), hi: n + Math.abs(num(un[2])) };
+    }
+    const n = num(s);
+    if (n == null) return null;
+    const tb = t.match(/^(?:±|\+\/-|\+\/?-)\s*(\d+(?:[.,]\d+)?)$/);
+    if (tb) {
+      const a = Math.abs(num(tb[1]));
+      return { lo: n - a, hi: n + a };
+    }
+    const a = num(t);
+    if (a == null) return null;
+    return { lo: n - Math.abs(a), hi: n + Math.abs(a) };
+  };
+  const actualClass = (spec, tol, raw) => {
+    const v = String(raw ?? "").trim();
+    if (!v) return "";
+    const token = v.replace(/\s/g, "").toUpperCase();
+    if (["OK", "PASS", "P", "GOOD", "ACCEPT", "ACCEPTED", "YES"].includes(token)) return "ok";
+    if (["NG", "NOK", "FAIL", "F", "REJECT", "REJECTED", "BAD", "NO"].includes(token)) return "nok";
+    const lim = parseTol(spec, tol);
+    const n = num(v);
+    if (n == null || !lim) return "";
+    return n < lim.lo - 1e-9 || n > lim.hi + 1e-9 ? "nok" : "ok";
+  };
+  const autoRmk = (spec, tol, vals) => {
+    const filled = vals.map((x) => String(x ?? "").trim()).filter(Boolean);
+    if (!filled.length) return "";
+    const lim = parseTol(spec, tol);
+    let any = false;
+    let ok = true;
+    for (const v of filled) {
+      const token = v.replace(/\s/g, "").toUpperCase();
+      if (["OK", "PASS", "P", "GOOD", "ACCEPT", "ACCEPTED", "YES"].includes(token)) {
+        any = true;
+        continue;
+      }
+      if (["NG", "NOK", "FAIL", "F", "REJECT", "REJECTED", "BAD", "NO"].includes(token)) return "Not OK";
+      const n = num(v);
+      if (n == null || !lim) continue;
+      any = true;
+      if (n < lim.lo - 1e-9 || n > lim.hi + 1e-9) ok = false;
+    }
+    if (!any) return "";
+    return ok ? "OK" : "Not OK";
+  };
+  const paintRow = (tr) => {
+    const cells = [...tr.children];
+    if (cells.length < 14) return;
+    const spec = cells[2].innerText;
+    const tol = cells[4].innerText;
+    const vals = cells.slice(7, 13).map((c) => c.innerText.trim());
+    cells.slice(7, 13).forEach((td) => {
+      td.classList.remove("ok", "nok");
+      const tone = actualClass(spec, tol, td.innerText);
+      if (tone) td.classList.add(tone);
+    });
+    const rmk = cells[13];
+    const cur = (rmk.innerText || "").trim();
+    if (cur === "" || cur === "OK" || cur === "Not OK") {
+      rmk.textContent = autoRmk(spec, tol, vals);
+    }
+    const txt = (rmk.innerText || "").trim();
+    rmk.classList.toggle("nok", /not\s*ok/i.test(txt));
+    rmk.classList.toggle("ok", /^ok$/i.test(txt));
+  };
+  const onEdit = (ev) => {
+    const td = ev.target?.closest?.("td");
+    if (!td) return;
+    const tr = td.parentElement;
+    if (!tr || tr.children.length < 14) return;
+    // Data rows: paint when Spec, Tol, Actual, or Remarks change.
+    const idx = [...tr.children].indexOf(td);
+    if (![2, 4, 7, 8, 9, 10, 11, 12, 13].includes(idx) && !td.classList.contains("act") && !td.classList.contains("spec") && !td.classList.contains("tol") && !td.classList.contains("rmk")) {
+      return;
+    }
+    paintRow(tr);
+  };
+  doc.addEventListener("input", onEdit, true);
+  doc.addEventListener("keyup", onEdit, true);
+  doc.addEventListener("paste", (ev) => setTimeout(() => onEdit(ev), 0), true);
+  doc.querySelectorAll("table.data tr").forEach((tr) => {
+    if (tr.children.length >= 14) paintRow(tr);
+  });
+}
+
 function enablePreviewEditing(frame) {
   try {
     const doc = frame.contentDocument;
     const win = frame.contentWindow;
     if (!doc || !win) return;
     const root = doc.getElementById("root") || doc.body;
-    if (root) root.setAttribute("contenteditable", "true");
-    doc.querySelectorAll("td, span").forEach((el) => {
-      if (!el.hasAttribute("contenteditable")) el.setAttribute("contenteditable", "true");
+    // Prefer cell-level editing so Spec/Tol/Actual input events fire (needed for live green/red).
+    if (root) root.removeAttribute("contenteditable");
+    doc.querySelectorAll("table.data td").forEach((el) => {
+      if (el.closest(".bar")) return;
+      el.setAttribute("contenteditable", "true");
     });
+    doc.querySelectorAll("table.data span, .sheet span[contenteditable], td span").forEach((el) => {
+      el.setAttribute("contenteditable", "true");
+    });
+    wireLiveTolerancePaint(doc);
     const mark = () => {
       state.previewDirty = true;
       state.dirty = true;
