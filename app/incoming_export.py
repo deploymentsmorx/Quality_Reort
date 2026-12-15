@@ -1153,3 +1153,64 @@ def _render_tata(meta: dict, spec: dict, ordered: list[dict], keys: list[str], e
     if excel:
         return _tata_exact_xlsx(meta, spec, by_page, keys, total)
     return _tata_exact_pdf(meta, spec, by_page, keys, total)
+
+
+def build_xlsx_from_preview_html(html: str, kind: str = "") -> bytes:
+    """Excel from the on-screen edited HTML — one tab per .sheet, cell text as shown."""
+    import html as html_lib
+    import re
+
+    from app.html_report import _extract_sheet_blocks
+
+    sheets = _extract_sheet_blocks(html)
+    if not sheets:
+        raise ValueError("No editable sheets found in preview HTML.")
+
+    book = Workbook()
+    first = True
+    thin = Border(
+        left=Side(style="thin", color="111111"),
+        right=Side(style="thin", color="111111"),
+        top=Side(style="thin", color="111111"),
+        bottom=Side(style="thin", color="111111"),
+    )
+    for index, block in enumerate(sheets, start=1):
+        sheet = book.active if first else book.create_sheet()
+        first = False
+        sheet.title = f"Sheet {index}"[:31]
+        sheet.page_setup.orientation = "landscape"
+        sheet.page_setup.paperSize = sheet.PAPERSIZE_A4
+        # Pull every table row; colspan is expanded as empty neighbors for a readable grid.
+        rows = re.findall(r"<tr[\s\S]*?</tr>", block, flags=re.I)
+        excel_row = 1
+        for tr in rows:
+            cells = re.findall(r"<t[hd]([^>]*)>([\s\S]*?)</t[hd]>", tr, flags=re.I)
+            col = 1
+            for attrs, inner in cells:
+                colspan = 1
+                m = re.search(r'colspan\s*=\s*"?(\d+)"?', attrs, flags=re.I)
+                if m:
+                    colspan = max(1, int(m.group(1)))
+                text = re.sub(r"<[^>]+>", " ", inner)
+                text = html_lib.unescape(re.sub(r"\s+", " ", text)).strip()
+                cell = sheet.cell(excel_row, col, text)
+                cell.font = Font(name="Arial", size=9)
+                cell.border = thin
+                cell.alignment = Alignment(wrap_text=True, vertical="center")
+                if colspan > 1:
+                    sheet.merge_cells(
+                        start_row=excel_row,
+                        start_column=col,
+                        end_row=excel_row,
+                        end_column=col + colspan - 1,
+                    )
+                    for c in range(col, col + colspan):
+                        sheet.cell(excel_row, c).border = thin
+                col += colspan
+            excel_row += 1
+        for c in range(1, 16):
+            sheet.column_dimensions[get_column_letter(c)].width = 12
+
+    buffer = io.BytesIO()
+    book.save(buffer)
+    return buffer.getvalue()

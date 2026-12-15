@@ -246,6 +246,11 @@ aside {
   min-height: 72vh;
   border: 0;
   background: #eef0f3;
+  /* Let taps reach contenteditable cells inside the iframe (APK WebView). */
+  pointer-events: auto;
+  -webkit-user-select: text;
+  user-select: text;
+  touch-action: auto;
 }
 /* Landscape TATA/etc. must not crush inside tablet sidebars. */
 #work.html-format-mode #formatPreviewWrap {

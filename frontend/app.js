@@ -31,6 +31,7 @@ const state = {
   formatSpec: null,
   pendingUpload: null,
   previewUrl: null,
+  previewDirty: false,
   uploads: [],
 };
 
@@ -579,45 +580,130 @@ function clearFormatPreview() {
   const wrap = $("formatPreviewWrap");
   const frame = $("formatPreview");
   if (wrap) wrap.hidden = true;
-  if (frame) frame.src = "about:blank";
+  if (frame) {
+    frame.onload = null;
+    frame.src = "about:blank";
+  }
   if (state.previewUrl) {
     URL.revokeObjectURL(state.previewUrl);
     state.previewUrl = null;
   }
+  state.previewDirty = false;
   $("work")?.classList.remove("html-format-mode");
   document.querySelector(".shell")?.classList.remove("format-wide");
 }
 
-function wirePreviewPrintBridge(frame) {
-  if (!frame) return;
-  const hook = () => {
-    try {
-      const win = frame.contentWindow;
-      const doc = frame.contentDocument;
-      if (!win || !doc) return;
-      const askParent = () => {
-        try {
-          window.parent.postMessage({ type: "ie-save-pdf" }, "*");
-        } catch (_error) {
-          /* ignore */
-        }
+function augmentPreviewHtmlForEditing(html) {
+  const editCss = `
+<style id="ie-apk-edit">
+html, body { -webkit-user-select: text !important; user-select: text !important; }
+#root, [contenteditable], [contenteditable="true"], td[contenteditable], span[contenteditable] {
+  -webkit-user-select: text !important;
+  user-select: text !important;
+  -webkit-user-modify: read-write !important;
+  cursor: text;
+}
+.bar button { -webkit-user-select: none; user-select: none; -webkit-user-modify: read-only; cursor: pointer; }
+</style>`;
+  if (/<\/head>/i.test(html)) return html.replace(/<\/head>/i, `${editCss}</head>`);
+  return editCss + html;
+}
+
+function collectPreviewHtml() {
+  const frame = $("formatPreview");
+  const doc = frame?.contentDocument;
+  if (!doc?.documentElement) return null;
+  const html = doc.documentElement.outerHTML || "";
+  if (html.length < 40) return null;
+  return `<!DOCTYPE html>${html}`;
+}
+
+async function persistPreviewHtml() {
+  if (!state.job?.id || !usesHtmlTemplate()) return false;
+  const html = collectPreviewHtml();
+  if (!html) return false;
+  await api(`/api/jobs/${state.job.id}/preview-html`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ html }),
+  });
+  state.previewDirty = false;
+  return true;
+}
+
+function enablePreviewEditing(frame) {
+  try {
+    const doc = frame.contentDocument;
+    const win = frame.contentWindow;
+    if (!doc || !win) return;
+    const root = doc.getElementById("root") || doc.body;
+    if (root) root.setAttribute("contenteditable", "true");
+    doc.querySelectorAll("td, span").forEach((el) => {
+      if (!el.hasAttribute("contenteditable")) el.setAttribute("contenteditable", "true");
+    });
+    const mark = () => {
+      state.previewDirty = true;
+      state.dirty = true;
+    };
+    doc.addEventListener("input", mark, true);
+    doc.addEventListener("keyup", mark, true);
+    doc.addEventListener("paste", mark, true);
+
+    const askParent = () => {
+      try {
+        window.postMessage({ type: "ie-save-pdf" }, "*");
+      } catch (_error) {
+        /* ignore */
+      }
+    };
+    win.print = askParent;
+    doc.querySelectorAll("button").forEach((btn) => {
+      const label = String(btn.textContent || "").toLowerCase();
+      if (!label.includes("print") && !label.includes("save pdf") && !label.includes("save")) return;
+      btn.removeAttribute("onclick");
+      btn.setAttribute("contenteditable", "false");
+      btn.onclick = (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        askParent();
       };
-      win.print = askParent;
-      doc.querySelectorAll("button").forEach((btn) => {
-        const label = String(btn.textContent || "").toLowerCase();
-        if (!label.includes("print") && !label.includes("save pdf") && !label.includes("save")) return;
-        btn.removeAttribute("onclick");
-        btn.onclick = (event) => {
-          event.preventDefault();
-          event.stopPropagation();
-          askParent();
-        };
-      });
-    } catch (_error) {
-      /* blob iframe may be opaque on some WebViews */
-    }
-  };
-  frame.onload = hook;
+    });
+  } catch (_error) {
+    /* WebView may block access until document.write settles */
+  }
+}
+
+function loadPreviewIntoFrame(frame, html) {
+  const painted = augmentPreviewHtmlForEditing(html);
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const finish = (error) => {
+      if (settled) return;
+      settled = true;
+      if (error) reject(error);
+      else resolve();
+    };
+    frame.onload = () => {
+      try {
+        const doc = frame.contentDocument;
+        if (!doc) {
+          finish(new Error("Preview frame is not editable on this device."));
+          return;
+        }
+        doc.open();
+        doc.write(painted);
+        doc.close();
+        // Same-origin document.write keeps contenteditable working on Android WebView
+        // (blob: iframes are often opaque / not editable there).
+        enablePreviewEditing(frame);
+        state.previewDirty = false;
+        finish();
+      } catch (error) {
+        finish(error);
+      }
+    };
+    frame.src = "about:blank";
+  });
 }
 
 async function refreshFormatPreview() {
@@ -634,8 +720,6 @@ async function refreshFormatPreview() {
   const title = $("reportFormat").selectedOptions[0]?.textContent || state.formatSpec?.name || "Filled report";
   if ($("formatPreviewTitle")) $("formatPreviewTitle").textContent = title;
   const params = exportDownloadParams();
-  // Fetch HTML then show as blob URL — never navigate the iframe to an export URL
-  // (APK DownloadManager treats those as downloads).
   const response = await fetch(`/api/jobs/${state.job.id}/incoming.html?${params.toString()}`, {
     credentials: "include",
   });
@@ -650,11 +734,11 @@ async function refreshFormatPreview() {
     throw new Error(message || "Could not build filled format.");
   }
   const html = await response.text();
-  const blob = new Blob([html], { type: "text/html;charset=utf-8" });
-  if (state.previewUrl) URL.revokeObjectURL(state.previewUrl);
-  state.previewUrl = URL.createObjectURL(blob);
-  wirePreviewPrintBridge(frame);
-  frame.src = state.previewUrl;
+  if (state.previewUrl) {
+    URL.revokeObjectURL(state.previewUrl);
+    state.previewUrl = null;
+  }
+  await loadPreviewIntoFrame(frame, html);
 }
 
 function showWork(hasJob) {
@@ -982,6 +1066,14 @@ async function saveFilledPdf() {
       /* still try export with last saved data */
     }
   }
+  // Always push the visible edited sheet so downloads match what the user typed on APK/web.
+  if (usesHtmlTemplate()) {
+    try {
+      await persistPreviewHtml();
+    } catch (error) {
+      throw new Error(error.message || "Could not save your edits before PDF.");
+    }
+  }
   const params = exportDownloadParams();
   const bridge = deviceBridge();
 
@@ -1025,6 +1117,13 @@ async function download(path, fallback) {
     await chooseFormat(formatId);
   }
   if (state.dirty) await saveReport();
+  if (usesHtmlTemplate() && (path === "incoming.pdf" || path === "incoming.xlsx")) {
+    try {
+      await persistPreviewHtml();
+    } catch (error) {
+      throw new Error(error.message || "Could not save your edits before download.");
+    }
+  }
   const params = exportDownloadParams();
   const url = `/api/jobs/${state.job.id}/${path}?${params.toString()}`;
 

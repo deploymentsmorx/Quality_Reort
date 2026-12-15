@@ -936,23 +936,20 @@ def _chrome_print_pdf(html: str) -> bytes | None:
         return pdf_path.read_bytes()
 
 
-def build_incoming_pdf(job, rows: list[dict]) -> bytes:
-    """PDF from the same filled HTML as the template — one PDF page per sheet/tab."""
+def build_pdf_from_preview_html(html: str, kind: str) -> bytes:
+    """PDF from the on-screen edited HTML (APK/web preview)."""
     import logging
 
     import pymupdf as fitz
 
     log = logging.getLogger(__name__)
-    meta = _job(job)
-    kind = meta.get("report_format") or ""
-    html_str = _inject_pdf_styles(build_incoming_html(job, rows).decode("utf-8"), kind)
+    html_str = _inject_pdf_styles(html, kind or "")
     sheets = _extract_sheet_blocks(html_str)
 
     chrome_pdf = _chrome_print_pdf(html_str)
     if chrome_pdf and len(chrome_pdf) > 200:
         return chrome_pdf
 
-    # Sheet-based formats (TATA, etc.): never use continuous Story — it splits mid-sheet.
     if sheets:
         try:
             pdf = _pdf_one_sheet_per_page(html_str, kind)
@@ -984,6 +981,14 @@ def build_incoming_pdf(job, rows: list[dict]) -> bytes:
         log.warning("HTML→PDF via convert_to_pdf failed (%s): %s", kind, exc)
 
     raise RuntimeError(f"PDF render failed ({kind}).")
+
+
+def build_incoming_pdf(job, rows: list[dict]) -> bytes:
+    """PDF from the same filled HTML as the template — one PDF page per sheet/tab."""
+    meta = _job(job)
+    kind = meta.get("report_format") or ""
+    html_str = build_incoming_html(job, rows).decode("utf-8")
+    return build_pdf_from_preview_html(html_str, kind)
 
 
 def build_incoming_html(job, rows: list[dict]) -> bytes:

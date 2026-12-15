@@ -21,6 +21,7 @@ from app.exports import build_csv, build_pdf, build_xlsx, filter_rows
 from app.dynamic_export import build_dynamic_pdf, build_dynamic_xlsx
 from app.html_report import build_incoming_html
 from app.incoming_formats import FORMATS, observation_keys, observation_labels, template_rows
+from app.preview_store import clear_preview_html, save_preview_html
 from app.models import AuthSession, BalloonRow, Base, Client, Instrument, Job, Tablet, Upload, User, utcnow
 from app.ocr_pipeline import (
     anthropic_config,
@@ -1043,6 +1044,9 @@ def _run_incoming_upload(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     from app.ocr_pipeline import normalize_report_date, resolve_report_date
 
+    # New upload replaces on-screen edits until the user edits again.
+    clear_preview_html(job.id)
+
     # New upload in same format: wipe prior computerized header, then apply THIS sheet.
     header_fields = (
         "part_number",
@@ -1347,6 +1351,24 @@ def blank_pdf(job_id: int, scope: str = "job", page: int | None = None, work_are
 @app.get("/api/jobs/{job_id}/incoming.html")
 def incoming_html(job_id: int, scope: str = "job", page: int | None = None, work_area: str | None = None):
     return _export_response("incoming.html", job_id, scope, page, work_area)
+
+
+@app.post("/api/jobs/{job_id}/preview-html")
+async def save_job_preview_html(job_id: int, request: Request):
+    """Store the edited filled-format HTML so PDF/Excel downloads match the APK/web preview."""
+    with db_session() as session:
+        load_job(session, job_id)
+    try:
+        body = await request.json()
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail="Expected JSON with html.") from exc
+    html = body.get("html") if isinstance(body, dict) else None
+    if not isinstance(html, str) or len(html.strip()) < 20:
+        raise HTTPException(status_code=400, detail="Preview HTML is missing.")
+    if len(html) > 8_000_000:
+        raise HTTPException(status_code=400, detail="Preview HTML is too large.")
+    save_preview_html(job_id, html)
+    return {"ok": True, "bytes": len(html)}
 
 
 @app.get("/api/jobs/{job_id}/incoming.pdf")
