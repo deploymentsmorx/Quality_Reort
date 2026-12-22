@@ -266,6 +266,8 @@ def _fill_tata(pack: dict, job: dict, rows: list[dict]) -> dict:
     header["test"] = _sheet(job, "test_reports")
     header["prev"] = _sheet(job, "previous_fai")
     header["visual"] = _sheet(job, "visual_inspection")
+    header["dcr"] = _sheet(job, "dcr_no")
+    header["concession"] = _sheet(job, "concession_no")
     header["sheet"] = ""
 
     # Build one output sheet per uploaded page from THIS scan only (no static Pitch/part rows).
@@ -280,7 +282,7 @@ def _fill_tata(pack: dict, job: dict, rows: list[dict]) -> dict:
         for sheet in sheets:
             for item in sheet.get("rows") or []:
                 item["p"] = item["s"] = item["z"] = item["t"] = item["i"] = item["id"] = ""
-                item["v"] = ["", "", "", "", "", ""]
+                item["v"] = ["", "", "", "", ""]
                 item["rmk"] = ""
                 item.pop("sec", None)
     else:
@@ -313,8 +315,8 @@ def _fill_tata(pack: dict, job: dict, rows: list[dict]) -> dict:
                         continue
                 if label.isdigit():
                     label = ""
-                vals = [_text(hit, key) for key in ("m1", "m2", "m3", "m4", "m5", "m6")]
-                while len(vals) < 6:
+                vals = [_text(hit, key) for key in ("m1", "m2", "m3", "m4", "m5")]
+                while len(vals) < 5:
                     vals.append("")
                 auto = remark_for_row(hit)
                 sheet_rows.append(
@@ -326,7 +328,7 @@ def _fill_tata(pack: dict, job: dict, rows: list[dict]) -> dict:
                         "t": _text(hit, "tol_text"),
                         "i": _text(hit, "instrument"),
                         "id": _text(hit, "instrument_id"),
-                        "v": vals[:6],
+                        "v": vals[:5],
                         "rmk": auto or _text(hit, "sheet_result"),
                     }
                 )
@@ -600,11 +602,28 @@ def _payload(kind: str, job: dict, rows: list[dict]) -> dict:
     raise ValueError(f"Format {kind} is not backed by an HTML template.")
 
 
+_PRINT_PLAIN = """
+td.ok, td.nok, td.ok[contenteditable], td.nok[contenteditable],
+td.rmk.ok, td.rmk.nok, td.act.ok, td.act.nok {
+  background: #fff !important;
+  background-color: #fff !important;
+  color: #111 !important;
+  font-weight: 400 !important;
+}
+td.lab, td.lab[contenteditable] {
+  background: #fff !important;
+  background-color: #fff !important;
+  color: #111 !important;
+}
+.fill { color: #111 !important; font-family: "Times New Roman", Times, serif !important; }
+"""
+
+
 def _inject_pdf_styles(html: str, kind: str) -> str:
-    """Do not override template colours/fonts — only hide the edit bar for PDF."""
+    """Hide the edit bar for PDF. TATA print also drops live green/red fills."""
     landscape = kind in {"tata_mechanical", "pooja_mechanical", "ie_mechanical", "tld_mini_gse2"}
     page = "A4 landscape" if landscape else "A4"
-    # TATA keeps the 1280px web layout and is scaled onto A4 later — do not reflow to 100%.
+    # TATA keeps the Word-width web layout and is scaled onto A4 later — do not reflow to 100%.
     if kind == "tata_mechanical":
         sheet = ".sheet { page-break-after: always !important; page-break-inside: avoid !important; }"
     elif landscape:
@@ -616,36 +635,44 @@ def _inject_pdf_styles(html: str, kind: str) -> str:
     else:
         sheet = ".sheet { page-break-after: always !important; page-break-inside: avoid !important; }"
     brand = ""
+    plain = ""
     if kind == "tata_mechanical":
         brand = """
 .brand { width: 100% !important; table-layout: fixed !important; }
-.brand td { border: 0 !important; }
-.brand td.left { width: 70% !important; text-align: left !important; }
-.brand td.right { width: 30% !important; text-align: right !important; }
-.brand .wordmark { height: 28px !important; max-width: 100% !important; }
-.brand .logo { height: 52px !important; }
-table.data { table-layout: fixed !important; outline: 3px solid #111 !important; }
+.brand td { border: 0 !important; padding: 0 !important; }
+.brand .banner { width: 100% !important; height: auto !important; display: block !important; }
+table.data { table-layout: fixed !important; }
 @media print {
   .sheet { width: 100% !important; min-width: 0 !important; max-width: none !important; border: none !important; }
   table.data { width: 100% !important; min-width: 0 !important; }
 }
 @media screen {
-  .sheet { width: 1280px !important; min-width: 1280px !important; max-width: 1280px !important; border: none !important; }
-  table.data { width: 1260px !important; min-width: 1260px !important; }
+  .sheet { width: 1056px !important; min-width: 1056px !important; max-width: 1056px !important; border: none !important; }
+  table.data { width: 1028px !important; min-width: 1028px !important; }
 }
 """
+        plain = _PRINT_PLAIN
     patch = f"""
 <style id="ie-pdf-fit">
 .bar {{ display: none !important; }}
 body {{ background: #fff !important; }}
 {sheet}
 {brand}
+{plain}
 @page {{ size: {page}; margin: 6mm; }}
 </style>
 """
     if "</head>" in html:
-        return html.replace("</head>", f"{patch}</head>", 1)
-    return patch + html
+        html = html.replace("</head>", f"{patch}</head>", 1)
+    else:
+        html = patch + html
+    # Saved preview HTML can still carry the older green/red edit styles.
+    if kind == "tata_mechanical" and plain:
+        tail = f'<style id="ie-tata-plain">{plain}</style>'
+        if "</body>" in html:
+            return html.replace("</body>", f"{tail}</body>", 1)
+        return html + tail
+    return html
 
 
 def _pdf_page_rect(kind: str):
@@ -713,6 +740,7 @@ def _pdf_css_from_html(html: str) -> str:
 
 
 def _pdf_fit_css(css: str) -> str:
+    plain = _PRINT_PLAIN if ".brand .banner" in css else ""
     return (
         css
         + """
@@ -722,6 +750,7 @@ def _pdf_fit_css(css: str) -> str:
   break-after: avoid !important; break-inside: avoid !important; }
 body { margin: 0 !important; background: #fff !important; }
 """
+        + plain
     )
 
 

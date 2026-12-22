@@ -593,11 +593,24 @@ function clearFormatPreview() {
   document.querySelector(".shell")?.classList.remove("format-wide");
 }
 
+function isTataReportHtml(html) {
+  const text = String(html || "");
+  return /HQA-TMP12-v3\.1/i.test(text) || /brand .banner|\.brand \.banner/i.test(text);
+}
+
 function augmentPreviewHtmlForEditing(html) {
+  const tata = isTataReportHtml(html);
+  const toneCss = tata
+    ? `td.nok, td.nok[contenteditable], td.ok, td.ok[contenteditable], td.act.ok, td.act.nok, td.rmk.ok, td.rmk.nok {
+  color:#111 !important; font-weight:400 !important; background:#fff !important; background-color:#fff !important;
+}
+td.lab, td.lab[contenteditable] { background:#fff !important; background-color:#fff !important; }`
+    : `td.nok, td.nok[contenteditable] { color:#b91c1c !important; font-weight:700; background:#ffc5c0 !important; }
+td.ok, td.ok[contenteditable] { color:#166534 !important; font-weight:700; background:#cfeedd !important; }`;
   const editCss = `
 <style id="ie-apk-edit">
 html, body { -webkit-user-select: text !important; user-select: text !important; }
-/* Cell-level edit only — whole #root contenteditable breaks live green/red on APK. */
+/* Cell-level edit only — whole #root contenteditable breaks live remark updates on APK. */
 #root { -webkit-user-modify: read-only !important; }
 [contenteditable], [contenteditable="true"], td[contenteditable], span[contenteditable] {
   -webkit-user-select: text !important;
@@ -605,8 +618,7 @@ html, body { -webkit-user-select: text !important; user-select: text !important;
   -webkit-user-modify: read-write !important;
   cursor: text;
 }
-td.nok, td.nok[contenteditable] { color:#b91c1c !important; font-weight:700; background:#ffc5c0 !important; }
-td.ok, td.ok[contenteditable] { color:#166534 !important; font-weight:700; background:#cfeedd !important; }
+${toneCss}
 .bar button { -webkit-user-select: none; user-select: none; -webkit-user-modify: read-only; cursor: pointer; }
 </style>`;
   if (/<\/head>/i.test(html)) return html.replace(/<\/head>/i, `${editCss}</head>`);
@@ -698,22 +710,28 @@ function wireLiveTolerancePaint(doc) {
     if (!any) return "";
     return ok ? "OK" : "Not OK";
   };
+  const tataPlain = !!(doc.querySelector(".brand .banner") || /HQA-TMP12-v3\.1/i.test(doc.documentElement?.outerHTML || ""));
   const paintRow = (tr) => {
     const cells = [...tr.children];
-    if (cells.length < 14) return;
-    const spec = cells[2].innerText;
-    const tol = cells[4].innerText;
-    const vals = cells.slice(7, 13).map((c) => c.innerText.trim());
-    cells.slice(7, 13).forEach((td) => {
+    const acts = cells.filter((c) => c.classList.contains("act"));
+    if (!acts.length) return;
+    const spec = (cells.find((c) => c.classList.contains("spec")) || cells[2] || {}).innerText || "";
+    const tol = (cells.find((c) => c.classList.contains("tol")) || cells[4] || {}).innerText || "";
+    const vals = acts.map((c) => c.innerText.trim());
+    acts.forEach((td) => {
       td.classList.remove("ok", "nok");
+      if (tataPlain) return;
       const tone = actualClass(spec, tol, td.innerText);
       if (tone) td.classList.add(tone);
     });
-    const rmk = cells[13];
+    const rmk = cells.find((c) => c.classList.contains("rmk")) || cells[cells.length - 1];
+    if (!rmk) return;
     const cur = (rmk.innerText || "").trim();
     if (cur === "" || cur === "OK" || cur === "Not OK") {
       rmk.textContent = autoRmk(spec, tol, vals);
     }
+    rmk.classList.remove("ok", "nok");
+    if (tataPlain) return;
     const txt = (rmk.innerText || "").trim();
     rmk.classList.toggle("nok", /not\s*ok/i.test(txt));
     rmk.classList.toggle("ok", /^ok$/i.test(txt));
@@ -722,10 +740,11 @@ function wireLiveTolerancePaint(doc) {
     const td = ev.target?.closest?.("td");
     if (!td) return;
     const tr = td.parentElement;
-    if (!tr || tr.children.length < 14) return;
+    if (!tr) return;
+    const acts = [...tr.children].filter((c) => c.classList.contains("act"));
+    if (!acts.length) return;
     // Data rows: paint when Spec, Tol, Actual, or Remarks change.
-    const idx = [...tr.children].indexOf(td);
-    if (![2, 4, 7, 8, 9, 10, 11, 12, 13].includes(idx) && !td.classList.contains("act") && !td.classList.contains("spec") && !td.classList.contains("tol") && !td.classList.contains("rmk")) {
+    if (!td.classList.contains("act") && !td.classList.contains("spec") && !td.classList.contains("tol") && !td.classList.contains("rmk")) {
       return;
     }
     paintRow(tr);
@@ -734,7 +753,7 @@ function wireLiveTolerancePaint(doc) {
   doc.addEventListener("keyup", onEdit, true);
   doc.addEventListener("paste", (ev) => setTimeout(() => onEdit(ev), 0), true);
   doc.querySelectorAll("table.data tr").forEach((tr) => {
-    if (tr.children.length >= 14) paintRow(tr);
+    if ([...tr.children].some((c) => c.classList.contains("act"))) paintRow(tr);
   });
 }
 

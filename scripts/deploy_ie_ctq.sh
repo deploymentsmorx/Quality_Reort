@@ -44,7 +44,7 @@ do
 done
 
 mkdir -p "$TMP/frontend/report-templates/assets"
-for f in tata_wordmark.png tata_logo.png
+for f in tata_wordmark.png tata_logo.png tata_word_banner.jpeg
 do
   echo "  frontend/report-templates/assets/$f"
   curl -fsSL "$BASE/frontend/report-templates/assets/$f" -o "$TMP/frontend/report-templates/assets/$f" || echo "  (skip missing $f)"

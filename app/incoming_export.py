@@ -431,6 +431,13 @@ def _tata_logo_paths() -> tuple:
     return assets / "tata_wordmark.png", assets / "tata_logo.png"
 
 
+def _tata_banner_path():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    return root / "frontend" / "report-templates" / "assets" / "tata_word_banner.jpeg"
+
+
 def _xlsx_png(path, height_px: int):
     """Resize the PNG so Excel cannot keep the original 200px width."""
     from PIL import Image as PILImage
@@ -457,15 +464,15 @@ def _tata_exact_xlsx(meta: dict, spec: dict, by_page: dict[int, list[dict]], key
         bottom=Side(style="thin", color="111111"),
     )
     thick_side = Side(style="medium", color="000000")
-    lab_fill = PatternFill("solid", fgColor="ECECEC")
-    hd_fill = PatternFill("solid", fgColor="D9D9D9")
-    nok_font = Font(name="Arial", bold=True, size=9, color="B91C1C")
-    nok_fill = PatternFill("solid", fgColor="FEE2E2")
-    ok_font = Font(name="Arial", bold=True, size=9, color="166534")
-    ok_fill = PatternFill("solid", fgColor="CFEEDD")
-    fail_fill = PatternFill("solid", fgColor="FFC5C0")
-    fail_font = Font(name="Arial", size=9, color="B91C1C")
-    pass_font = Font(name="Arial", size=9, color="166534")
+    lab_fill = PatternFill("solid", fgColor="FFFFFF")
+    hd_fill = PatternFill("solid", fgColor="D8D8D8")
+    nok_font = Font(name="Times New Roman", size=7, color="111111")
+    nok_fill = PatternFill(fill_type=None)
+    ok_font = Font(name="Times New Roman", size=7, color="111111")
+    ok_fill = PatternFill(fill_type=None)
+    fail_fill = PatternFill(fill_type=None)
+    fail_font = Font(name="Times New Roman", size=7, color="111111")
+    pass_font = Font(name="Times New Roman", size=7, color="111111")
 
     def apply_box(r1, c1, r2, c2):
         for r in range(r1, r2 + 1):
@@ -479,6 +486,7 @@ def _tata_exact_xlsx(meta: dict, spec: dict, by_page: dict[int, list[dict]], key
                     bottom=thick_side if r == r2 else (b.bottom or thin.bottom),
                 )
     wordmark, logo = _tata_logo_paths()
+    banner = _tata_banner_path()
     pages = sorted(by_page.keys()) or [1]
     total_sheets = len(pages)
     first = True
@@ -492,19 +500,21 @@ def _tata_exact_xlsx(meta: dict, spec: dict, by_page: dict[int, list[dict]], key
         sheet.page_setup.fitToWidth = 1
         sheet.page_setup.fitToHeight = 0
         sheet.page_setup.scale = 100
-        widths = [8, 14, 16, 8, 10, 16, 12, 10, 10, 10, 10, 10, 10, 12]
+        widths = [6, 10, 13, 7, 7, 13, 10, 10, 10, 10, 10, 10, 14]
         for index, width in enumerate(widths, start=1):
             sheet.column_dimensions[get_column_letter(index)].width = width
 
         row = 1
-        sheet.merge_cells(start_row=row, start_column=1, end_row=row + 1, end_column=14)
-        sheet.row_dimensions[row].height = 26
-        sheet.row_dimensions[row + 1].height = 26
-        if wordmark.is_file():
-            sheet.add_image(_xlsx_png(wordmark, 32), "A1")
-        if logo.is_file():
-            # Column M = one cell left of last column N.
-            sheet.add_image(_xlsx_png(logo, 36), "L1")
+        sheet.merge_cells(start_row=row, start_column=1, end_row=row + 1, end_column=13)
+        sheet.row_dimensions[row].height = 22
+        sheet.row_dimensions[row + 1].height = 22
+        if banner.is_file():
+            sheet.add_image(_xlsx_png(banner, 38), "A1")
+        else:
+            if wordmark.is_file():
+                sheet.add_image(_xlsx_png(wordmark, 32), "A1")
+            if logo.is_file():
+                sheet.add_image(_xlsx_png(logo, 36), "K1")
         row = 3
 
         loc = meta.get("company_name") or "ECity/Vemagal"
@@ -523,7 +533,7 @@ def _tata_exact_xlsx(meta: dict, spec: dict, by_page: dict[int, list[dict]], key
 
         def put(r, c, text, *, bold=False, fill=None, center=False, merge=None):
             cell = sheet.cell(r, c, text)
-            cell.font = Font(name="Arial", bold=bold, size=9)
+            cell.font = Font(name="Times New Roman", bold=bold, size=7)
             cell.border = thin
             cell.alignment = Alignment(
                 horizontal="center" if center else "left",
@@ -540,55 +550,56 @@ def _tata_exact_xlsx(meta: dict, spec: dict, by_page: dict[int, list[dict]], key
 
         grid_top = row
         if idx == 1:
-            put(row, 1, f"Location : {loc}", bold=True, fill=lab_fill, merge=(row, 2))
-            put(row, 3, "INSPECTION REPORT - Mechanical", bold=True, fill=hd_fill, center=True, merge=(row, 14))
+            put(row, 1, f"Location : {loc}", bold=True, fill=hd_fill, merge=(row, 2))
+            put(row, 3, "INSPECTION REPORT - Mechanical", bold=True, fill=hd_fill, center=True, merge=(row, 13))
             row += 1
             supplier_r = row
             header_rows = [
-                [("Supplier Name & Code:", 1, 2), (supplier, 3, 5), ("Qty. Offered:", 6, 6), (meta.get("mass") or "", 7, 7),
-                 ("Lot size:", 8, 9), (meta.get("lot_size") or "", 10, 10), ("Inspection Report No.:", 11, 13), (irn, 14, 14)],
-                [("Date :", 11, 13), (date, 14, 14)],
-                [("Part/Drg. No :", 1, 2), (part, 3, 5), ("Issue No.:", 6, 6), (meta.get("revision") or "", 7, 7),
-                 ("Sample size:", 8, 9), (meta.get("sample_size") or "", 10, 10), ("Previous FAI No & Date", 11, 13), (meta.get("previous_fai") or "", 14, 14)],
-                [("Description :", 1, 2), (desc, 3, 5), ("PO No:", 6, 6), (meta.get("po_number") or "", 7, 7),
-                 ("Project No.", 8, 9), (meta.get("project_no") or "", 10, 10), ("W.O/ Receipt No.:", 11, 13), (meta.get("work_order") or "", 14, 14)],
+                [("Supplier Name & Code:", 1, 2), (supplier, 3, 5), ("Qty. Offered:", 6, 6), (meta.get("mass") or "", 7, 8),
+                 ("Lot size:", 9, 9), (meta.get("lot_size") or "", 10, 10), ("Inspection Report No.:", 11, 12), (irn, 13, 13)],
+                [("Date :", 11, 12), (date, 13, 13)],
+                [("Part/Drg. No :", 1, 2), (part, 3, 5), ("Issue No.:", 6, 6), (meta.get("revision") or "", 7, 8),
+                 ("Sample size:", 9, 9), (meta.get("sample_size") or "", 10, 10), ("Previous FAI No & Date", 11, 12), (meta.get("previous_fai") or "", 13, 13)],
+                [("Description :", 1, 2), (desc, 3, 5), ("PO No:", 6, 6), (meta.get("po_number") or "", 7, 8),
+                 ("Project No.", 9, 9), (meta.get("project_no") or "", 10, 10), ("W.O/ Receipt No.:", 11, 12), (meta.get("work_order") or "", 13, 13)],
                 [("Raw Material:", 1, 2), (meta.get("material") or "", 3, 5), ("Heat No.:", 6, 6), (meta.get("heat_no") or "", 7, 10),
-                 ("Route Card No:", 11, 13), (meta.get("grn_number") or "", 14, 14)],
+                 ("Route Card No:", 11, 12), (meta.get("grn_number") or "", 13, 13)],
                 [("Finishing", 1, 2), (meta.get("finish_treatment") or "", 3, 5), ("Test Reports", 6, 6), (meta.get("test_reports") or "", 7, 10),
-                 ("Sheet No.:", 11, 13), (sheet_no, 14, 14)],
-                [("Stage", 6, 6), (meta.get("stage") or "", 7, 10),
-                 ("Part Serial No.:", 11, 13), (meta.get("serial_number") or "", 14, 14)],
+                 ("Sheet No.:", 11, 12), (sheet_no, 13, 13)],
+                [("Part Serial No.:", 11, 12), (meta.get("serial_number") or "", 13, 13)],
+                [("DCR No", 1, 2), (meta.get("dcr_no") or "", 3, 5), ("Concession No", 6, 6), (meta.get("concession_no") or "", 7, 10)],
             ]
             date_r = supplier_r + 1
             fin_r = supplier_r + 5
-            stage_r = supplier_r + 6
+            part_r = supplier_r + 6
+            dcr_r = supplier_r + 7
             for i, blocks in enumerate(header_rows):
                 for text, c1, c2 in blocks:
-                    bold = text.endswith(":") or text in {"Finishing", "Stage", "Test Reports", "Previous FAI No & Date", "Project No.", "Sheet No.:"}
-                    fill = lab_fill if bold and text else None
+                    bold = text.endswith(":") or text in {"Finishing", "Test Reports", "Previous FAI No & Date", "Project No.", "Sheet No.:", "DCR No", "Concession No"}
+                    fill = hd_fill if i == 0 and False else None
                     end_r = row
                     if i == 0 and c2 <= 10:
                         end_r = date_r
-                    elif i == 5 and c2 <= 5:
-                        end_r = stage_r
+                    elif i == 5 and c2 <= 10:
+                        end_r = part_r
+                    elif i == 6:
+                        end_r = dcr_r
                     merge = (end_r, c2) if end_r > row or c2 > c1 else None
                     put(row, c1, text, bold=bold, fill=fill, merge=merge)
                     for c in range(c1, c2 + 1):
                         for r in range(row, end_r + 1):
                             sheet.cell(r, c).border = thin
-                            if fill:
-                                sheet.cell(r, c).fill = fill
                 row += 1
         else:
-            put(row, 1, "INSPECTION REPORT - Additional Sheet", bold=True, fill=hd_fill, center=True, merge=(row, 14))
+            put(row, 1, "INSPECTION REPORT - Additional Sheet", bold=True, fill=hd_fill, center=True, merge=(row, 13))
             row += 1
-            put(row, 1, "Part/Drg. No :", bold=True, fill=lab_fill, merge=(row, 2))
+            put(row, 1, "Part/Drg. No :", bold=True, merge=(row, 2))
             put(row, 3, part, merge=(row, 5))
-            put(row, 6, "Description :", bold=True, fill=lab_fill, merge=(row, 6))
+            put(row, 6, "Description :", bold=True)
             put(row, 7, desc, merge=(row, 9))
-            put(row, 10, "Inspection Report No.", bold=True, fill=lab_fill, merge=(row, 11))
-            put(row, 12, irn, merge=(row, 13))
-            put(row, 14, f"Sheet: {sheet_no}")
+            put(row, 10, "Inspection Report No.", bold=True)
+            put(row, 11, irn, merge=(row, 12))
+            put(row, 13, f"Sheet:{idx:02d} Of {total_sheets:02d}")
             row += 1
 
         heads = [
@@ -599,8 +610,7 @@ def _tata_exact_xlsx(meta: dict, spec: dict, by_page: dict[int, list[dict]], key
             "Tol.",
             "Instrument/ Jig/Fixture",
             "Inst. ID No",
-            "Part SR. No. & Actual Dimensions",
-            "",
+            "Part SL. No. & Actual Dimensions",
             "",
             "",
             "",
@@ -609,17 +619,17 @@ def _tata_exact_xlsx(meta: dict, spec: dict, by_page: dict[int, list[dict]], key
         ]
         for col, text in enumerate(heads, start=1):
             put(row, col, text, bold=True, fill=hd_fill, center=True)
-        sheet.merge_cells(start_row=row, start_column=8, end_row=row, end_column=13)
+        sheet.merge_cells(start_row=row, start_column=8, end_row=row, end_column=12)
         act_head = row
         row += 1
         serial = meta.get("serial_number") or ""
-        for col in range(1, 15):
+        for col in range(1, 14):
             put(row, col, "", fill=hd_fill, center=True)
         put(row, 8, serial, center=True, fill=hd_fill)
         # Same as HTML: SR…Inst. ID and Remarks span both header rows.
-        for col in (1, 2, 3, 4, 5, 6, 7, 14):
+        for col in (1, 2, 3, 4, 5, 6, 7, 13):
             sheet.merge_cells(start_row=act_head, start_column=col, end_row=row, end_column=col)
-        sheet.merge_cells(start_row=row, start_column=9, end_row=row, end_column=13)
+        sheet.merge_cells(start_row=row, start_column=9, end_row=row, end_column=12)
         act_top = row
         row += 1
         body_top = row
@@ -629,11 +639,11 @@ def _tata_exact_xlsx(meta: dict, spec: dict, by_page: dict[int, list[dict]], key
                 banner = _param_label(_text(hit, "characteristic")) or _text(hit, "work_area")
                 put(row, 1, "")
                 put(row, 2, banner, bold=True, center=True, merge=(row, 3))
-                put(row, 4, "", merge=(row, 14))
+                put(row, 4, "", merge=(row, 13))
                 row += 1
                 continue
             vals = [_text(hit, key) for key in keys]
-            while len(vals) < 6:
+            while len(vals) < 5:
                 vals.append("")
             auto = remark_for_row(hit)
             remark = auto or _text(hit, "sheet_result")
@@ -645,49 +655,40 @@ def _tata_exact_xlsx(meta: dict, spec: dict, by_page: dict[int, list[dict]], key
                 _text(hit, "tol_text"),
                 _text(hit, "instrument"),
                 _text(hit, "instrument_id"),
-                *vals[:6],
+                *vals[:5],
                 remark,
             ]
             for col, text in enumerate(line, start=1):
-                cell = put(row, col, text, center=True)
-                if 8 <= col <= 13:
-                    status = status_for_actual(hit, vals[col - 8] if col - 8 < len(vals) else "")
-                    if status == "fail":
-                        cell.font = fail_font
-                        cell.fill = fail_fill
-                    elif status in {"pass", "boundary"}:
-                        cell.font = pass_font
-                        cell.fill = ok_fill
-                if col == 14:
-                    token = str(remark).strip().lower()
-                    if token == "not ok":
-                        cell.font = nok_font
-                        cell.fill = nok_fill
-                    elif token == "ok":
-                        cell.font = ok_font
-                        cell.fill = ok_fill
+                put(row, col, text, center=True)
             row += 1
         act_bottom = max(act_top, row - 1)
 
         if idx == 1:
-            put(row, 1, f"Visual Inspection : {meta.get('visual_inspection') or ''}", merge=(row, 14))
+            put(row, 1, f"Visual Inspection : {meta.get('visual_inspection') or ''}", merge=(row, 13))
             row += 1
-        put(row, 1, "Remarks:", merge=(row, 14))
-        row += 1
+            put(row, 1, "Inspected Quantity: 01 No.", merge=(row, 5))
+            put(row, 6, "Accepted:", merge=(row, 8))
+            put(row, 9, "Rejected:", merge=(row, 13))
+            row += 1
+            put(row, 1, "Remarks: Note :Please capture all Notes from the drawing", merge=(row, 13))
+            row += 1
+        else:
+            put(row, 1, "Remarks:", merge=(row, 13))
+            row += 1
         sig_r = row
-        put(row, 1, "Inspected By:(Signature & Date):", merge=(row, 5))
-        put(row, 6, "Witnessed/Approved By:(Signature & Date):", merge=(row, 10))
-        put(row, 11, "Customer (If Applicable):(Signature & Date):", merge=(row, 14))
+        put(row, 1, "Inspected By: (Signature & Date):", merge=(row, 4))
+        put(row, 5, "Witnessed/Approved By: (Signature & Date):", merge=(row, 9))
+        put(row, 10, "Customer (if Applicable): (Signature & Date):", merge=(row, 13))
         sheet.row_dimensions[sig_r].height = 56
-        apply_box(sig_r, 1, sig_r, 5)
-        apply_box(sig_r, 6, sig_r, 10)
-        apply_box(sig_r, 11, sig_r, 14)
+        apply_box(sig_r, 1, sig_r, 4)
+        apply_box(sig_r, 5, sig_r, 9)
+        apply_box(sig_r, 10, sig_r, 13)
         row += 1
-        put(row, 1, "HQA-TMP12-v3.0")
+        put(row, 1, "HQA-TMP12-v3.1")
         put(row, 6, "Internal use only", center=True)
-        put(row, 14, f"{idx} of {total_sheets}", center=True)
-        apply_box(act_head, 8, act_bottom, 13)
-        apply_box(grid_top, 1, row, 14)
+        put(row, 13, f"{idx} of {total_sheets}", center=True)
+        apply_box(act_head, 8, act_bottom, 12)
+        apply_box(grid_top, 1, row, 13)
 
     buffer = io.BytesIO()
     book.save(buffer)
@@ -713,8 +714,8 @@ def _tata_exact_pdf(meta: dict, spec: dict, by_page: dict[int, list[dict]], keys
         bottomMargin=margin,
     )
 
-    lab_bg = colors.HexColor("#ECECEC")
-    hd_bg = colors.HexColor("#D9D9D9")
+    lab_bg = colors.HexColor("#FFFFFF")
+    hd_bg = colors.HexColor("#D8D8D8")
     ink = colors.HexColor("#111111")
     # Same relative widths as Excel (14 cols).
     raw_w = [8, 14, 16, 8, 10, 16, 12, 10, 10, 10, 10, 10, 10, 12]
@@ -728,18 +729,13 @@ def _tata_exact_pdf(meta: dict, spec: dict, by_page: dict[int, list[dict]], keys
     sty_cell = ParagraphStyle("tCell", fontName="Helvetica", fontSize=7, leading=8.5, textColor=ink, alignment=1)
     sty_banner = ParagraphStyle("tBan", fontName="Helvetica-Bold", fontSize=8, leading=10, textColor=ink, alignment=1)
     sty_foot = ParagraphStyle("tFoot", fontName="Helvetica", fontSize=7, leading=8, textColor=ink)
-    sty_fill = ParagraphStyle("tFill", fontName="Helvetica-Bold", fontSize=7.5, leading=9, textColor=colors.HexColor("#0A2A9C"), alignment=1)
-    sty_ok = ParagraphStyle("tOk", parent=sty_cell, textColor=colors.HexColor("#166534"), fontName="Helvetica-Bold")
-    sty_nok = ParagraphStyle(
-        "nok",
-        parent=sty_cell,
-        textColor=colors.HexColor("#B91C1C"),
-        fontName="Helvetica-Bold",
-    )
-    sty_act_ok = ParagraphStyle("tActOk", parent=sty_cell, textColor=colors.HexColor("#166534"))
-    sty_act_fail = ParagraphStyle("tActFail", parent=sty_cell, textColor=colors.HexColor("#B91C1C"), fontName="Helvetica-Bold")
-    ok_bg = colors.HexColor("#CFEEDD")
-    fail_bg = colors.HexColor("#FFC5C0")
+    sty_fill = ParagraphStyle("tFill", fontName="Helvetica", fontSize=7.5, leading=9, textColor=ink, alignment=1)
+    sty_ok = ParagraphStyle("tOk", parent=sty_cell, textColor=ink)
+    sty_nok = ParagraphStyle("nok", parent=sty_cell, textColor=ink)
+    sty_act_ok = ParagraphStyle("tActOk", parent=sty_cell, textColor=ink)
+    sty_act_fail = ParagraphStyle("tActFail", parent=sty_cell, textColor=ink)
+    ok_bg = colors.HexColor("#FFFFFF")
+    fail_bg = colors.HexColor("#FFFFFF")
 
     def P(text, style):
         return Paragraph(_esc(text), style)
@@ -772,6 +768,7 @@ def _tata_exact_pdf(meta: dict, spec: dict, by_page: dict[int, list[dict]], keys
         date = date.split(" ", 1)[0]
     serial = meta.get("serial_number") or ""
     wordmark, logo = _tata_logo_paths()
+    banner_path = _tata_banner_path()
 
     pages = sorted(by_page.keys()) or [1]
     total_sheets = len(pages)
@@ -782,22 +779,28 @@ def _tata_exact_pdf(meta: dict, spec: dict, by_page: dict[int, list[dict]], keys
         blocks = []
 
         # Brand / logos
-        brand_cells = ["", ""]
-        if wordmark.is_file():
-            img = RLImage(str(wordmark))
-            img.drawHeight = 12 * mm
-            img.drawWidth = min(70 * mm, img.imageWidth * (12 * mm / max(img.imageHeight, 1)))
-            brand_cells[0] = img
+        if banner_path.is_file():
+            img = RLImage(str(banner_path))
+            img.drawWidth = usable
+            img.drawHeight = usable * (img.imageHeight / max(img.imageWidth, 1))
+            brand = Table([[img]], colWidths=[usable])
         else:
-            brand_cells[0] = P("TATA ADVANCED SYSTEMS", sty_lab)
-        if logo.is_file():
-            img = RLImage(str(logo))
-            img.drawHeight = 14 * mm
-            img.drawWidth = min(22 * mm, img.imageWidth * (14 * mm / max(img.imageHeight, 1)))
-            brand_cells[1] = img
-        else:
-            brand_cells[1] = P("TATA", sty_lab)
-        brand = Table([[brand_cells[0], brand_cells[1]]], colWidths=[usable * 0.72, usable * 0.28])
+            brand_cells = ["", ""]
+            if wordmark.is_file():
+                img = RLImage(str(wordmark))
+                img.drawHeight = 12 * mm
+                img.drawWidth = min(70 * mm, img.imageWidth * (12 * mm / max(img.imageHeight, 1)))
+                brand_cells[0] = img
+            else:
+                brand_cells[0] = P("TATA ADVANCED SYSTEMS", sty_lab)
+            if logo.is_file():
+                img = RLImage(str(logo))
+                img.drawHeight = 14 * mm
+                img.drawWidth = min(22 * mm, img.imageWidth * (14 * mm / max(img.imageHeight, 1)))
+                brand_cells[1] = img
+            else:
+                brand_cells[1] = P("TATA", sty_lab)
+            brand = Table([[brand_cells[0], brand_cells[1]]], colWidths=[usable * 0.72, usable * 0.28])
         brand.setStyle(
             TableStyle(
                 [
@@ -1001,25 +1004,10 @@ def _tata_exact_pdf(meta: dict, spec: dict, by_page: dict[int, list[dict]], keys
                 vals.append("")
             auto = remark_for_row(hit)
             remark = auto or _text(hit, "sheet_result")
-            token = str(remark).strip().lower()
             remark_style = sty_cell
-            if token == "not ok":
-                remark_style = sty_nok
-                body_bg.append(("BACKGROUND", (13, row_i), (13, row_i), fail_bg))
-            elif token == "ok":
-                remark_style = sty_ok
-                body_bg.append(("BACKGROUND", (13, row_i), (13, row_i), ok_bg))
             act_cells = []
             for i, v in enumerate(vals[:6]):
-                status = status_for_actual(hit, v)
-                if status == "fail":
-                    act_cells.append(P(v, sty_act_fail))
-                    body_bg.append(("BACKGROUND", (7 + i, row_i), (7 + i, row_i), fail_bg))
-                elif status in {"pass", "boundary"}:
-                    act_cells.append(P(v, sty_act_ok))
-                    body_bg.append(("BACKGROUND", (7 + i, row_i), (7 + i, row_i), ok_bg))
-                else:
-                    act_cells.append(P(v, sty_fill if i == 0 and v else sty_cell))
+                act_cells.append(P(v, sty_fill if i == 0 and v else sty_cell))
             line = [
                 P(_text(hit, "balloon_no"), sty_cell),
                 P(_param_label(_text(hit, "characteristic")), sty_cell),
@@ -1115,7 +1103,7 @@ def _tata_exact_pdf(meta: dict, spec: dict, by_page: dict[int, list[dict]], keys
         foot = Table(
             [
                 [
-                    P("HQA-TMP12-v3.0", sty_foot),
+                    P("HQA-TMP12-v3.1", sty_foot),
                     P("Internal use only", ParagraphStyle("mid", parent=sty_foot, alignment=1, fontName="Helvetica-Oblique")),
                     P(f"{index + 1} of {total_sheets}", ParagraphStyle("right", parent=sty_foot, alignment=2)),
                 ]

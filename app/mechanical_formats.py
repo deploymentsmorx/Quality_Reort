@@ -168,8 +168,8 @@ MECHANICAL_FORMATS: dict[str, dict] = {
         "part_name": "LOCKING CYL MTG BRACKET WELDED ASSEMBLY",
         "customer": "",
         "form_no": "HQA-TMP12",
-        "form_rev": "v3.0",
-        "obs_groups": [("Actual", 6)],
+        "form_rev": "v3.1",
+        "obs_groups": [("Actual", 5)],
         "rows": _tata_rows(),
     },
     "pooja_mechanical": {
