@@ -45,7 +45,8 @@ table.data tr.data td{{height:16px}}
 table.data tr.hdr{{height:18px}}
 table.data tr.hdr td{{height:18px}}
 .note{{font-family:Arial,Helvetica,sans-serif;font-size:6pt;font-weight:700;text-align:left}}
-td.ok,td.nok,td.ok[contenteditable],td.nok[contenteditable],td.rmk.ok,td.rmk.nok,td.act.ok,td.act.nok{{background:#fff !important;background-color:#fff !important;color:#111 !important;font-weight:400 !important}}
+td.ok,td.ok[contenteditable],td.rmk.ok,td.act.ok{{background:#cfeedd !important;background-color:#cfeedd !important;color:#166534 !important;font-weight:700 !important}}
+td.nok,td.nok[contenteditable],td.rmk.nok,td.act.nok{{background:#ffc5c0 !important;background-color:#ffc5c0 !important;color:#b91c1c !important;font-weight:700 !important}}
 .foot{{width:100%;border-collapse:collapse;margin-top:3px;font-size:6pt;font-family:Arial,Helvetica,sans-serif}}
 .foot td{{border:0 !important;padding:2px 0;background:transparent}}
 .foot .mid{{font-style:italic;text-align:center;font-size:4.5pt}}
@@ -53,12 +54,20 @@ td.ok,td.nok,td.ok[contenteditable],td.nok[contenteditable],td.rmk.ok,td.rmk.nok
 #root{{overflow-x:auto;-webkit-overflow-scrolling:touch}}
 @media print{{
 body{{background:#fff}}.bar{{display:none}}
-.sheet{{margin:0;border:none;outline:none;max-width:none;width:100%;min-width:0;padding:2px;page-break-after:always}}
-table.data{{width:100%;min-width:0;table-layout:fixed}}
+.sheet{{margin:0 auto;border:none;outline:none;max-width:9.9in;width:9.9in;min-width:0;padding:0;page-break-after:always}}
+.brand{{width:9.188in;margin:0.02in auto 0.20in}}
+.brand .banner{{width:9.188in;height:0.398in;object-fit:fill}}
+table.data{{width:9.598in;min-width:0;margin:0 auto;table-layout:fixed}}
+.sheet:not(.addl) table.data tr.data td{{height:26px}}
+.sheet.addl table.data tr.data td{{height:20.5px}}
+.sheet:not(.addl) td.note{{height:30px}}
+.sheet.addl td.note{{height:24px}}
+.sig{{min-height:60px;height:60px}}
+.ft td{{height:68px}}
 td,th,.fill,.lab,.hd td{{color:#111 !important}}
 td.lab,td.lab[contenteditable]{{background:#fff !important;background-color:#fff !important}}
 td.ok,td.nok,td.ok[contenteditable],td.nok[contenteditable],td.rmk.ok,td.rmk.nok,td.act.ok,td.act.nok{{background:#fff !important;background-color:#fff !important;color:#111 !important;font-weight:400 !important}}
-@page{{size:A4 landscape;margin:6mm}}
+@page{{size:letter landscape;margin:0.31in 0.52in 0.30in 0.52in}}
 }}
 </style></head><body><div class="bar"><b>TATA Advance System – Inspection Report Mechanical</b><span>Exact Word / HQA-TMP12-v3.1</span><button onclick="window.print()">Print / Save PDF</button></div><div id="root" spellcheck="false"></div>
 <script>
@@ -68,7 +77,7 @@ const blankRow=(sl)=>({{"sl":String(sl),"p":"","s":"","z":"","t":"","i":"","id":
 const H={{loc:"ECity/Vemagal",supplier:"",drg:"",desc:"",raw:"",fin:"",qty:"",lot:"",issue:"",sample:"",po:"",proj:"",heat:"",test:"",stage:"",irn:"",date:"",prev:"",wo:"",route:"",part:"",visual:"",sheet:"",dcr:"",concession:""}};
 let SHEETS=[
 {{rows:Array.from({{length:12}},(_,i)=>blankRow(i+1))}},
-{{rows:Array.from({{length:23}},(_,i)=>blankRow(i+13))}}
+{{rows:Array.from({{length:24}},(_,i)=>blankRow(i+13))}}
 ];
 const E=(t,c="")=>`<td class="${{c}}" contenteditable>${{t??""}}</td>`;
 const num=(v)=>{{const n=parseFloat(String(v??"").replace(",",".").replace(/[°º˚]/g,""));return Number.isFinite(n)?n:null;}};
@@ -106,13 +115,34 @@ const rmkCell=(r)=>{{
  return `<td class="rmk c" contenteditable>${{txt}}</td>`;
 }};
 const rowActs=(tr)=>[...tr.children].filter(td=>td.classList.contains("act"));
+const actualClass=(spec,tol,raw)=>{{
+ const v=String(raw??"").trim();
+ if(!v) return "";
+ const token=v.replace(/\\s/g,"").toUpperCase();
+ if(["OK","PASS","P","GOOD","ACCEPT","ACCEPTED","YES"].includes(token)) return "ok";
+ if(["NG","NOK","FAIL","F","REJECT","REJECTED","BAD","NO"].includes(token)) return "nok";
+ const lim=parseTol(spec,tol);
+ const n=num(v);
+ if(n==null||!lim) return "";
+ return n<lim.lo-1e-9||n>lim.hi+1e-9?"nok":"ok";
+}};
 const paintRowActuals=(tr)=>{{
  const cells=[...tr.children];
  const acts=rowActs(tr);
  if(!acts.length) return;
- acts.forEach(td=>{{ td.classList.remove("ok","nok"); }});
+ const spec=(cells.find(c=>c.classList.contains("spec"))||cells[2]||{{}}).innerText||"";
+ const tol=(cells.find(c=>c.classList.contains("tol"))||cells[4]||{{}}).innerText||"";
+ acts.forEach(td=>{{
+  td.classList.remove("ok","nok");
+  const tone=actualClass(spec,tol,td.innerText);
+  if(tone) td.classList.add(tone);
+ }});
  const rmk=cells.find(c=>c.classList.contains("rmk"));
- if(rmk) rmk.classList.remove("ok","nok");
+ if(!rmk) return;
+ rmk.classList.remove("ok","nok");
+ const txt=(rmk.innerText||"").trim();
+ if(/not\\s*ok/i.test(txt)) rmk.classList.add("nok");
+ else if(/^ok$/i.test(txt)) rmk.classList.add("ok");
 }};
 const samples=(r)=>{{
  const a=Array.isArray(r.v)?r.v.slice():[r.v??"","","","",""];
@@ -160,7 +190,7 @@ function build(){{
   }}else{{
    h+=`<tr><td class="note" colspan="13" contenteditable>Remarks:</td></tr>`;
   }}
-  h+=`<tr class="ft"><td colspan="4"><div class="sig">Inspected By: (Signature &amp; Date):</div></td><td colspan="5"><div class="sig">Witnessed/Approved By: (Signature &amp; Date):</div></td><td colspan="4"><div class="sig">Customer (if Applicable): (Signature &amp; Date):</div></td></tr>`;
+  h+=`<tr class="ft"><td colspan="4"><div class="sig">Inspected By:<br>(Signature &amp; Date):</div></td><td colspan="5"><div class="sig">Witnessed/Approved By:<br>(Signature &amp; Date):</div></td><td colspan="4"><div class="sig">Customer (if Applicable):<br>(Signature &amp; Date):</div></td></tr>`;
   return h+`</table><table class="foot"><tr><td>HQA-TMP12-v3.1</td><td class="mid">Internal use only</td><td class="right">${{k+1}} of ${{total}}</td></tr></table></div>`;
  }}).join("");
 }}

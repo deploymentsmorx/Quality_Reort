@@ -56,15 +56,20 @@ def load_images(payload: bytes, filename: str) -> list[Image.Image]:
     if suffix == ".pdf" or payload[:4] == b"%PDF":
         import pymupdf
 
-        document = pymupdf.open(stream=payload, filetype="pdf")
+        try:
+            document = pymupdf.open(stream=payload, filetype="pdf")
+        except Exception as exc:
+            raise ValueError("Could not read that PDF. Upload a clear PDF or photo of the filled sheet.") from exc
         images = []
-        for index, page in enumerate(document):
-            if index >= MAX_PAGES:
-                break
-            pixmap = page.get_pixmap(matrix=pymupdf.Matrix(2, 2), alpha=False)
-            image = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
-            images.append(_prepare(_upright_form_page(image)))
-        document.close()
+        try:
+            for index, page in enumerate(document):
+                if index >= MAX_PAGES:
+                    break
+                pixmap = page.get_pixmap(matrix=pymupdf.Matrix(2, 2), alpha=False)
+                image = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
+                images.append(_prepare(_upright_form_page(image)))
+        finally:
+            document.close()
         if not images:
             raise ValueError("That PDF has no pages.")
         return images
@@ -734,7 +739,10 @@ def extract_document_text(payload: bytes, filename: str, max_pages: int = 2) -> 
         return ""
     import pymupdf
 
-    document = pymupdf.open(stream=payload, filetype="pdf")
+    try:
+        document = pymupdf.open(stream=payload, filetype="pdf")
+    except Exception as exc:
+        raise ValueError("Could not read that PDF. Upload a clear PDF or photo of the filled sheet.") from exc
     chunks: list[str] = []
     try:
         for index, page in enumerate(document):

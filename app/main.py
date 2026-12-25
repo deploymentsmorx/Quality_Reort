@@ -976,6 +976,8 @@ def _run_upload(
         read = read_document(payload, filename, existing, purpose)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Could not read that upload: {exc}") from exc
     merged, summary = apply_extraction(existing, read["rows"], purpose, replace)
     summary["warnings"] = read["warnings"] + summary.get("warnings", [])
     summary["pages"] = read["pages"]
@@ -1018,7 +1020,12 @@ def _run_incoming_upload(
     if not force_format:
         from app.ocr_pipeline import guess_report_format
 
-        guess = guess_report_format(payload, filename, selected_id=format_id)
+        try:
+            guess = guess_report_format(payload, filename, selected_id=format_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=f"Could not read that upload: {exc}") from exc
         detected = guess.get("detected_id")
         confidence = float(guess.get("confidence") or 0)
         if detected and detected != format_id and confidence >= 0.55:
@@ -1042,6 +1049,8 @@ def _run_incoming_upload(
         read = read_incoming(payload, filename, format_id)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Could not read that upload: {exc}") from exc
     from app.ocr_pipeline import normalize_report_date, resolve_report_date
 
     # New upload replaces on-screen edits until the user edits again.

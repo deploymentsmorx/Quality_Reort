@@ -599,14 +599,13 @@ function isTataReportHtml(html) {
 }
 
 function augmentPreviewHtmlForEditing(html) {
-  const tata = isTataReportHtml(html);
-  const toneCss = tata
-    ? `td.nok, td.nok[contenteditable], td.ok, td.ok[contenteditable], td.act.ok, td.act.nok, td.rmk.ok, td.rmk.nok {
-  color:#111 !important; font-weight:400 !important; background:#fff !important; background-color:#fff !important;
-}
-td.lab, td.lab[contenteditable] { background:#fff !important; background-color:#fff !important; }`
-    : `td.nok, td.nok[contenteditable] { color:#b91c1c !important; font-weight:700; background:#ffc5c0 !important; }
-td.ok, td.ok[contenteditable] { color:#166534 !important; font-weight:700; background:#cfeedd !important; }`;
+  const toneCss = `td.nok, td.nok[contenteditable], td.act.nok, td.rmk.nok { color:#b91c1c !important; font-weight:700; background:#ffc5c0 !important; }
+td.ok, td.ok[contenteditable], td.act.ok, td.rmk.ok { color:#166534 !important; font-weight:700; background:#cfeedd !important; }
+@media print {
+  td.nok, td.nok[contenteditable], td.ok, td.ok[contenteditable], td.act.ok, td.act.nok, td.rmk.ok, td.rmk.nok {
+    color:#111 !important; font-weight:400 !important; background:#fff !important; background-color:#fff !important;
+  }
+}`;
   const editCss = `
 <style id="ie-apk-edit">
 html, body { -webkit-user-select: text !important; user-select: text !important; }
@@ -710,7 +709,6 @@ function wireLiveTolerancePaint(doc) {
     if (!any) return "";
     return ok ? "OK" : "Not OK";
   };
-  const tataPlain = !!(doc.querySelector(".brand .banner") || /HQA-TMP12-v3\.1/i.test(doc.documentElement?.outerHTML || ""));
   const paintRow = (tr) => {
     const cells = [...tr.children];
     const acts = cells.filter((c) => c.classList.contains("act"));
@@ -720,7 +718,6 @@ function wireLiveTolerancePaint(doc) {
     const vals = acts.map((c) => c.innerText.trim());
     acts.forEach((td) => {
       td.classList.remove("ok", "nok");
-      if (tataPlain) return;
       const tone = actualClass(spec, tol, td.innerText);
       if (tone) td.classList.add(tone);
     });
@@ -731,7 +728,6 @@ function wireLiveTolerancePaint(doc) {
       rmk.textContent = autoRmk(spec, tol, vals);
     }
     rmk.classList.remove("ok", "nok");
-    if (tataPlain) return;
     const txt = (rmk.innerText || "").trim();
     rmk.classList.toggle("nok", /not\s*ok/i.test(txt));
     rmk.classList.toggle("ok", /^ok$/i.test(txt));

@@ -74,3 +74,19 @@ def test_save_keeps_out_of_range_instrument_editable_value():
     assert "In range" in text
 
     client.delete(f"/api/jobs/{created['id']}")
+
+
+def test_unreadable_pdf_upload_returns_400_not_500():
+    _login()
+    response = client.post(
+        "/api/upload",
+        data={
+            "purpose": "incoming",
+            "replace": "false",
+            "format_id": "tata_mechanical",
+            "force_format": "false",
+        },
+        files={"file": ("broken.pdf", b"%PDF-1.4\n%%EOF\n", "application/pdf")},
+    )
+    assert response.status_code == 400, response.text
+    assert "Could not read that PDF" in response.json()["detail"]

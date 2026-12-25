@@ -561,9 +561,30 @@ def _fill_pooja(pack: dict, job: dict, rows: list[dict]) -> dict:
     return {"header": header, "sheets": sheets}
 
 
+def _blank_tata_row(sl: int) -> dict:
+    return {"sl": str(sl), "p": "", "s": "", "z": "", "t": "", "i": "", "id": "", "v": ["", "", "", "", ""], "rmk": ""}
+
+
+def _pad_tata_sheets(sheets: list[dict]) -> list[dict]:
+    """Keep the Word blank-form row counts so each printed sheet fills the page."""
+    padded: list[dict] = []
+    next_sl = 1
+    for index, sheet in enumerate(sheets):
+        rows = list(sheet.get("rows") or [])
+        need = 12 if index == 0 else 24
+        numeric = [int(str(item.get("sl") or "").strip()) for item in rows if str(item.get("sl") or "").strip().isdigit()]
+        if numeric:
+            next_sl = max(next_sl, max(numeric) + 1)
+        while len(rows) < need:
+            rows.append(_blank_tata_row(next_sl))
+            next_sl += 1
+        padded.append({**sheet, "rows": rows})
+    return padded
+
+
 def _prune_tata_sheets(sheets: list[dict]) -> list[dict]:
     """Keep every printed row; only pen values change."""
-    return sheets
+    return _pad_tata_sheets(sheets)
 
 
 def _number_tata_sheets(sheets: list[dict]) -> list[dict]:
@@ -623,35 +644,38 @@ def _inject_pdf_styles(html: str, kind: str) -> str:
     """Hide the edit bar for PDF. TATA print also drops live green/red fills."""
     landscape = kind in {"tata_mechanical", "pooja_mechanical", "ie_mechanical", "tld_mini_gse2"}
     page = "A4 landscape" if landscape else "A4"
-    # TATA keeps the Word-width web layout and is scaled onto A4 later — do not reflow to 100%.
+    # TATA print uses the Word Letter landscape form, not a stretched A4 sheet.
     if kind == "tata_mechanical":
+        page = "letter landscape"
         sheet = ".sheet { page-break-after: always !important; page-break-inside: avoid !important; }"
+        page_margin = "0.31in 0.52in 0.30in 0.52in"
     elif landscape:
         sheet = (
             ".sheet { max-width: none !important; width: 100% !important; min-width: 0 !important; "
             "margin: 0 auto !important; page-break-after: always !important; page-break-inside: avoid !important; "
             "break-after: page !important; break-inside: avoid !important; }"
         )
+        page_margin = "6mm"
     else:
         sheet = ".sheet { page-break-after: always !important; page-break-inside: avoid !important; }"
+        page_margin = "6mm"
     brand = ""
-    plain = ""
+    plain = _PRINT_PLAIN
     if kind == "tata_mechanical":
         brand = """
-.brand { width: 100% !important; table-layout: fixed !important; }
+.brand { width: 9.188in !important; margin: 0.02in auto 0.20in !important; table-layout: fixed !important; }
 .brand td { border: 0 !important; padding: 0 !important; }
-.brand .banner { width: 100% !important; height: auto !important; display: block !important; }
-table.data { table-layout: fixed !important; }
+.brand .banner { width: 9.188in !important; height: 0.398in !important; display: block !important; object-fit: fill !important; }
+table.data { width: 9.598in !important; min-width: 0 !important; margin: 0 auto !important; table-layout: fixed !important; }
 @media print {
-  .sheet { width: 100% !important; min-width: 0 !important; max-width: none !important; border: none !important; }
-  table.data { width: 100% !important; min-width: 0 !important; }
+  .sheet { width: 9.9in !important; min-width: 0 !important; max-width: 9.9in !important; border: none !important; margin: 0 auto !important; padding: 0 !important; }
+  table.data { width: 9.598in !important; min-width: 0 !important; }
 }
 @media screen {
   .sheet { width: 1056px !important; min-width: 1056px !important; max-width: 1056px !important; border: none !important; }
   table.data { width: 1028px !important; min-width: 1028px !important; }
 }
 """
-        plain = _PRINT_PLAIN
     patch = f"""
 <style id="ie-pdf-fit">
 .bar {{ display: none !important; }}
@@ -659,27 +683,27 @@ body {{ background: #fff !important; }}
 {sheet}
 {brand}
 {plain}
-@page {{ size: {page}; margin: 6mm; }}
+@page {{ size: {page}; margin: {page_margin}; }}
 </style>
 """
     if "</head>" in html:
         html = html.replace("</head>", f"{patch}</head>", 1)
     else:
         html = patch + html
-    # Saved preview HTML can still carry the older green/red edit styles.
-    if kind == "tata_mechanical" and plain:
-        tail = f'<style id="ie-tata-plain">{plain}</style>'
-        if "</body>" in html:
-            return html.replace("</body>", f"{tail}</body>", 1)
-        return html + tail
-    return html
+    # Saved preview HTML can still carry live green/red edit styles.
+    tail = f'<style id="ie-print-plain">{plain}</style>'
+    if "</body>" in html:
+        return html.replace("</body>", f"{tail}</body>", 1)
+    return html + tail
 
 
 def _pdf_page_rect(kind: str):
     """Metso and TMX stay portrait. TATA and IE Master are landscape."""
     import pymupdf as fitz
 
-    if kind in {"ie_master", "tata_mechanical", "pooja_mechanical", "ie_mechanical", "tld_mini_gse2"}:
+    if kind == "tata_mechanical":
+        full = fitz.paper_rect("letter-l")
+    elif kind in {"ie_master", "pooja_mechanical", "ie_mechanical", "tld_mini_gse2"}:
         full = fitz.paper_rect("a4-l")
     else:
         full = fitz.paper_rect("a4")
