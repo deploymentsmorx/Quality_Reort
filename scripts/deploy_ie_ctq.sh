@@ -18,6 +18,9 @@ for f in \
   app/incoming_export.py \
   app/incoming_formats.py \
   app/dynamic_export.py \
+  app/tata_master.py \
+  app/checks.py \
+  app/html_export_trim.py \
   app/preview_store.py \
   app/models.py \
   app/schemas.py \
@@ -43,6 +46,16 @@ do
   curl -fsSL "$BASE/frontend/report-templates/$f" -o "$TMP/frontend/report-templates/$f" || echo "  (skip missing $f)"
 done
 
+mkdir -p "$TMP/frontend/report-templates/reference"
+for f in \
+  MASTER_INSPECTION_TEMPLATE_with_header-NEW.pdf \
+  MASTER_INSPECTION_TEMPLATE_with_header-NEW.xlsx \
+  MASTER_INSPECTION_TEMPLATE_with_header-NEW.docx
+do
+  echo "  frontend/report-templates/reference/$f"
+  curl -fsSL "$BASE/frontend/report-templates/reference/$f" -o "$TMP/frontend/report-templates/reference/$f" || echo "  (skip missing $f)"
+done
+
 mkdir -p "$TMP/frontend/report-templates/assets"
 for f in tata_wordmark.png tata_logo.png tata_word_banner.jpeg
 do
@@ -56,8 +69,7 @@ docker cp "$TMP/app/." ie-ctq:/srv/app/
 docker cp "$TMP/frontend/app.js" ie-ctq:/srv/frontend/app.js
 docker cp "$TMP/frontend/index.html" ie-ctq:/srv/frontend/index.html
 docker cp "$TMP/frontend/styles.css" ie-ctq:/srv/frontend/styles.css
-docker exec ie-ctq mkdir -p /srv/frontend/report-templates/assets
-docker exec ie-ctq mkdir -p /srv/frontend/report-templates/assets
+docker exec ie-ctq mkdir -p /srv/frontend/report-templates/assets /srv/frontend/report-templates/reference
 docker cp "$TMP/frontend/report-templates/." ie-ctq:/srv/frontend/report-templates/
 docker cp "$TMP/scripts/." ie-ctq:/srv/scripts/
 
@@ -76,6 +88,8 @@ docker exec ie-ctq sh -c '
   echo -n "mismatch dialog: "; grep -c formatMismatchDialog /srv/frontend/index.html
   echo -n "mismatch JS: "; grep -c openFormatMismatch /srv/frontend/app.js
   echo -n "versions UI: "; grep -c versionAside /srv/frontend/index.html
+  echo -n "tata master pdf: "; test -f /srv/frontend/report-templates/reference/MASTER_INSPECTION_TEMPLATE_with_header-NEW.pdf && echo yes || echo no
+  echo -n "tata master xlsx: "; test -f /srv/frontend/report-templates/reference/MASTER_INSPECTION_TEMPLATE_with_header-NEW.xlsx && echo yes || echo no
   echo -n "tata blankRow: "; grep -c blankRow /srv/frontend/report-templates/Tata_Advanced_Systems_Inspection_R1.html
   echo -n "tata sample part: "; grep -c 109300009275 /srv/frontend/report-templates/Tata_Advanced_Systems_Inspection_R1.html || true
   echo -n "pack empty drg: "; python -c "import json; h=json.load(open(\"/srv/app/html_formats.json\"))[\"tata_mechanical\"][\"header\"]; print(repr(h.get(\"drg\")), repr(h.get(\"supplier\")))"

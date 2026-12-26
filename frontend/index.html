@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@450;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css?v=23" />
+  <link rel="stylesheet" href="/static/styles.css?v=27" />
 
 </head>
 <body>
@@ -30,6 +30,21 @@
       <p class="powered">powered by <a href="https://smorx.ai" target="_blank" rel="noopener">smorx.ai</a></p>
     </form>
   </div>
+  <dialog id="passwordDialog">
+    <form id="passwordForm">
+      <h2>Change password</h2>
+      <p class="hint" id="passwordHint">Enter your current password, then set a new password.</p>
+      <label>Current password <input name="current_password" type="password" autocomplete="current-password" required /></label>
+      <label>New password <input name="new_password" type="password" minlength="8" autocomplete="new-password" required /></label>
+      <label>Confirm new password <input name="confirm_password" type="password" minlength="8" autocomplete="new-password" required /></label>
+      <p id="passwordError" class="hint" hidden></p>
+      <div class="dialog-actions">
+        <button type="button" id="passwordCancel">Cancel</button>
+        <button type="button" id="passwordSignOut" hidden>Sign out</button>
+        <button type="submit" class="solid">Save password</button>
+      </div>
+    </form>
+  </dialog>
   <div id="app" hidden>
   <header class="top">
     <div class="brand">
@@ -45,6 +60,7 @@
       <button type="button" id="usersBtn" hidden>Users</button>
       <button type="button" id="gagesBtn">Gages</button>
       <button type="button" id="settingsBtn" hidden>Settings</button>
+      <button type="button" id="changePasswordBtn">Change password</button>
       <button type="button" id="reloadAppTopBtn" class="quiet">Reload</button>
       <button type="button" id="signOutBtn">Sign out</button>
     </div>
@@ -138,7 +154,7 @@
         <section id="formatPreviewWrap" class="format-preview" hidden>
           <div class="format-preview-bar">
             <strong id="formatPreviewTitle">Complete report format</strong>
-            <span class="hint">Tap any cell to edit — Save PDF / Excel uses your edits</span>
+            <span class="hint" id="formatPreviewHint">Tap any cell to edit — Save PDF / Excel uses your edits</span>
             <span class="spacer"></span>
             <button type="button" id="formatPreviewRefresh">Refresh</button>
             <button type="button" id="formatPreviewPrint" class="solid">Save PDF</button>
@@ -281,7 +297,7 @@
 
   <dialog id="clientsDialog">
     <h2>Clients</h2>
-    <p class="hint">When you add a client, tap <strong>Approve</strong> on the device so that tablet can sign in. The tablet does not have to open the app first.</p>
+    <p class="hint">Add a client with the first admin username and password. Use <strong>Add admin</strong> on that client to give Admin access to more people. Tap <strong>Approve</strong> on the device so that tablet can sign in.</p>
     <div id="clientList" class="access-list"></div>
     <form id="clientForm" class="client-card">
       <strong>New client</strong>
@@ -289,9 +305,9 @@
         <span class="bind-label">User</span>
         <div class="bind-fields">
           <input name="name" placeholder="Client name" required />
-          <input name="admin_name" placeholder="User name" />
-          <input name="admin_username" placeholder="Username" required />
-          <input name="admin_password" type="password" placeholder="Password" required />
+          <input name="admin_name" placeholder="Admin name" />
+          <input name="admin_username" placeholder="Admin username" required />
+          <input name="admin_password" type="password" placeholder="Admin password" required />
         </div>
       </div>
       <div class="bind-row">
@@ -337,6 +353,6 @@
 
   <div id="toast" role="status"></div>
   </div>
-  <script src="/static/app.js?v=83"></script>
+  <script src="/static/app.js?v=87"></script>
 </body>
 </html>

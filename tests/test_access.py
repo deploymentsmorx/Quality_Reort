@@ -72,7 +72,7 @@ def test_tablet_must_match_and_be_approved_before_client_login():
     )
     assert created.status_code == 200, created.text
     client_id = created.json()["id"]
-    device = "TAB-DEVICE-44"
+    device = f"TAB-DEVICE-{suffix}"
     added = owner.post("/api/tablets", json={"client_id": client_id, "name": "Floor tablet", "device_id": device})
     assert added.status_code == 200, added.text
     assert added.json()["status"] == "registered"
@@ -99,5 +99,62 @@ def test_tablet_must_match_and_be_approved_before_client_login():
     other_device = TestClient(app)
     wrong = other_device.post("/api/login", json={"username": f"shop{suffix}", "password": "Shop-2026", "device_id": "OTHER-TABLET"})
     assert wrong.status_code == 403
+
+    owner.delete(f"/api/clients/{client_id}")
+
+
+def test_super_admin_can_give_admin_access_to_multiple_users():
+    owner = TestClient(app)
+    signed = owner.post("/api/login", json={"username": SUPERADMIN_USERNAME, "password": SUPERADMIN_PASSWORD})
+    assert signed.status_code == 200
+
+    suffix = uuid4().hex[:8]
+    created = owner.post(
+        "/api/clients",
+        json={
+            "name": f"Admins {suffix}",
+            "admin_name": "First Admin",
+            "admin_username": f"admina{suffix}",
+            "admin_password": "Plant-2026",
+        },
+    )
+    assert created.status_code == 200, created.text
+    client_id = created.json()["id"]
+
+    added = owner.post(
+        f"/api/clients/{client_id}/admins",
+        json={"display_name": "Second Admin", "username": f"adminb{suffix}", "password": "Plant-2026"},
+    )
+    assert added.status_code == 200, added.text
+    assert added.json()["role"] == "client_admin"
+
+    listed = owner.get("/api/clients").json()
+    client = next(item for item in listed if item["id"] == client_id)
+    usernames = {item["username"] for item in client["admins"]}
+    assert usernames == {f"admina{suffix}", f"adminb{suffix}"}
+
+    second = TestClient(app)
+    login = second.post("/api/login", json={"username": f"adminb{suffix}", "password": "Plant-2026"})
+    assert login.status_code == 200, login.text
+    assert login.json()["role"] == "client_admin"
+    assert second.get("/api/users").status_code == 200
+
+    quality = second.post(
+        "/api/users",
+        json={"display_name": "Asha", "username": f"quality{suffix}", "password": "Quality-2026", "role": "quality"},
+    )
+    assert quality.status_code == 200, quality.text
+    blocked = second.post(
+        f"/api/clients/{client_id}/admins",
+        json={"display_name": "Nope", "username": f"adminc{suffix}", "password": "Plant-2026"},
+    )
+    assert blocked.status_code == 403
+
+    last = owner.delete(f"/api/clients/{client_id}/admins/{added.json()['id']}")
+    assert last.status_code == 200, last.text
+    first = next(item for item in owner.get("/api/clients").json() if item["id"] == client_id)
+    assert len(first["admins"]) == 1
+    keep = owner.delete(f"/api/clients/{client_id}/admins/{first['admins'][0]['id']}")
+    assert keep.status_code == 400
 
     owner.delete(f"/api/clients/{client_id}")

@@ -30,6 +30,10 @@ def _job_id(job) -> int | None:
 
 def build_dynamic_pdf(job, rows: list[dict]) -> bytes:
     kind = _format_id(job)
+    if kind == "tata_mechanical":
+        from app.tata_master import build_tata_pdf
+
+        return build_tata_pdf(job, rows)
     spec = FORMATS.get(kind) or {}
     job_id = _job_id(job)
     preview = load_preview_html(job_id) if job_id else None
@@ -48,6 +52,10 @@ def build_dynamic_pdf(job, rows: list[dict]) -> bytes:
 
 def build_dynamic_xlsx(job, rows: list[dict]) -> bytes:
     kind = _format_id(job)
+    if kind == "tata_mechanical":
+        from app.tata_master import build_tata_xlsx
+
+        return build_tata_xlsx(job, rows)
     job_id = _job_id(job)
     preview = load_preview_html(job_id) if job_id else None
     if preview:

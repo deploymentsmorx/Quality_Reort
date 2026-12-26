@@ -68,7 +68,9 @@ button:disabled { opacity: 0.55; cursor: wait; }
 .powered a { color: var(--teal); text-decoration: none; }
 #loginError { color: var(--fail-ink); }
 .who { font-size: 0.85rem; color: #e7e1d6; }
-.top-actions { display: flex; align-items: center; gap: 0.4rem; }
+.top-actions { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; justify-content: flex-end; }
+#passwordDialog { width: min(22rem, calc(100vw - 2rem)); }
+#passwordError { color: var(--fail-ink); }
 .access-list { display: grid; gap: 0.15rem; margin: 0.4rem 0 0.8rem; }
 .access-row {
   display: grid;
@@ -81,7 +83,11 @@ button:disabled { opacity: 0.55; cursor: wait; }
 .access-row small { color: var(--muted); }
 .access-add { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; }
 .access-add button { justify-self: start; }
-#clientsDialog, #usersDialog { width: min(52rem, 94vw); }
+#clientsDialog, #usersDialog {
+  width: min(52rem, 94vw);
+  max-height: calc(100vh - 2rem);
+  overflow: auto;
+}
 .client-card {
   border: 1px solid var(--line);
   background: #fffdf8;
@@ -97,7 +103,13 @@ button:disabled { opacity: 0.55; cursor: wait; }
 .bind-label { font-size: 0.72rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
 .bind-fields { display: grid; grid-template-columns: 1.1fr 1fr 1fr auto; gap: 0.35rem; align-items: center; }
 .bind-fields.user-only { grid-template-columns: 1fr auto; }
+.admin-add { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); gap: 0.35rem; }
 .device-add { display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 0.35rem; }
+.admin-add input, .device-add input, .bind-fields input { min-width: 0; width: 100%; }
+@media (max-width: 720px) {
+  .bind-row { grid-template-columns: 1fr; }
+  .bind-fields, .admin-add, .device-add { grid-template-columns: 1fr; }
+}
 button.text-action { border: 0; background: transparent; color: var(--teal); padding: 0.15rem 0; justify-self: start; }
 .device-line-item { margin: 0 0 0.2rem 0.2rem; }
 .device-line { font-family: "IBM Plex Mono", monospace; font-size: 0.75rem; color: var(--muted); word-break: break-all; margin: 0; }

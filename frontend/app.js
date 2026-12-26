@@ -33,6 +33,7 @@ const state = {
   previewUrl: null,
   previewDirty: false,
   uploads: [],
+  forcePassword: false,
 };
 
 class ApiError extends Error {
@@ -512,12 +513,17 @@ function applyFormatChrome() {
   $("work")?.classList.toggle("no-ctq-header", named || htmlMode);
   $("work")?.classList.toggle("html-format-mode", htmlMode && hasJob);
   const editor = $("readingsEditor");
-  if (editor) editor.open = !htmlMode;
+  const tata = state.job?.report_format === "tata_mechanical";
+  if (editor) editor.open = !htmlMode || tata;
+  if ($("formatPreviewHint")) {
+    $("formatPreviewHint").textContent = tata
+      ? "This preview is the original TATA master. Edit readings below, then Refresh. Save PDF / Excel uses the master file."
+      : "Tap any cell to edit — Save PDF / Excel uses your edits";
+  }
   const family = state.formatSpec?.family || (incoming ? "incoming" : "");
   $("incomingHead").hidden = !incoming;
   $("reportFormat").value = state.job?.report_format || "";
   const fixed = document.querySelector(".ctq-fixed");
-  const tata = state.job?.report_format === "tata_mechanical";
   const pooja = state.job?.report_format === "pooja_mechanical";
   const ieMech = state.job?.report_format === "ie_mechanical";
   const annexure = state.job?.report_format === "annexure_ir" || family === "annexure";
@@ -1195,7 +1201,7 @@ async function saveFilledPdf() {
     }
   }
   // Always push the visible edited sheet so downloads match what the user typed on APK/web.
-  if (usesHtmlTemplate()) {
+  if (usesHtmlTemplate() && state.job?.report_format !== "tata_mechanical") {
     try {
       await persistPreviewHtml();
     } catch (error) {
@@ -1245,7 +1251,7 @@ async function download(path, fallback) {
     await chooseFormat(formatId);
   }
   if (state.dirty) await saveReport();
-  if (usesHtmlTemplate() && (path === "incoming.pdf" || path === "incoming.xlsx")) {
+  if (usesHtmlTemplate() && state.job?.report_format !== "tata_mechanical" && (path === "incoming.pdf" || path === "incoming.xlsx")) {
     try {
       await persistPreviewHtml();
     } catch (error) {
@@ -1800,10 +1806,30 @@ async function detectDevice() {
 
 function showLogin() {
   state.user = null;
+  state.forcePassword = false;
+  const dialog = $("passwordDialog");
+  if (dialog?.open) dialog.close();
   $("loginScreen").hidden = false;
   $("app").hidden = true;
   $("loginError").hidden = true;
   detectDevice();
+}
+
+function openPasswordChange(user, forced) {
+  state.user = user;
+  state.forcePassword = Boolean(forced);
+  $("loginScreen").hidden = true;
+  $("app").hidden = Boolean(forced);
+  const form = $("passwordForm");
+  form.reset();
+  $("passwordError").hidden = true;
+  $("passwordHint").textContent = forced
+    ? "Your administrator provided a temporary password. Set a new password before continuing."
+    : "Enter your current password, then set a new password.";
+  $("passwordCancel").hidden = Boolean(forced);
+  $("passwordSignOut").hidden = !forced;
+  const dialog = $("passwordDialog");
+  if (!dialog.open) dialog.showModal();
 }
 
 async function loadFormatOptions() {
@@ -1896,6 +1922,10 @@ async function boot() {
   detectDevice();
   try {
     const user = await api("/api/me");
+    if (user.must_change_password) {
+      openPasswordChange(user, true);
+      return;
+    }
     showApp(user);
   } catch (_error) {
     showLogin();
@@ -1957,20 +1987,91 @@ async function renderClients() {
     head.append(title, removeClient);
     card.append(head);
 
-    const user = document.createElement("div");
-    user.className = "bind-row";
-    const userLabel = document.createElement("span");
-    userLabel.className = "bind-label";
-    userLabel.textContent = "User";
-    const userFields = document.createElement("div");
-    userFields.className = "bind-fields user-only";
-    const userValue = document.createElement("span");
-    userValue.textContent = client.admin_username
-      ? `${client.admin_username} · ${client.user_count} account${client.user_count === 1 ? "" : "s"}`
-      : "No user";
-    userFields.append(userValue);
-    user.append(userLabel, userFields);
-    card.append(user);
+    const admins = Array.isArray(client.admins) && client.admins.length
+      ? client.admins
+      : (client.admin_username ? [{ id: 0, username: client.admin_username, display_name: client.admin_name || "" }] : []);
+    if (!admins.length) {
+      const user = document.createElement("div");
+      user.className = "bind-row";
+      const userLabel = document.createElement("span");
+      userLabel.className = "bind-label";
+      userLabel.textContent = "Admin";
+      const userFields = document.createElement("div");
+      userFields.className = "bind-fields user-only";
+      const userValue = document.createElement("span");
+      userValue.textContent = "No admin";
+      userFields.append(userValue);
+      user.append(userLabel, userFields);
+      card.append(user);
+    }
+    admins.forEach((admin) => {
+      const row = document.createElement("div");
+      row.className = "bind-row";
+      const label = document.createElement("span");
+      label.className = "bind-label";
+      label.textContent = "Admin";
+      const fields = document.createElement("div");
+      fields.className = "bind-fields user-only";
+      const value = document.createElement("span");
+      const name = admin.display_name && admin.display_name !== admin.username ? `${admin.display_name} · ` : "";
+      value.textContent = `${name}${admin.username} · Admin`;
+      fields.append(value);
+      if (admin.id && admins.length > 1) {
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.textContent = "Remove";
+        remove.addEventListener("click", async () => {
+          try {
+            await api(`/api/clients/${client.id}/admins/${admin.id}`, { method: "DELETE" });
+            await renderClients();
+          } catch (error) {
+            toast(error.message);
+          }
+        });
+        fields.append(remove);
+      }
+      row.append(label, fields);
+      card.append(row);
+    });
+
+    const addAdmin = document.createElement("div");
+    addAdmin.className = "bind-row";
+    const addAdminLabel = document.createElement("span");
+    addAdminLabel.className = "bind-label";
+    addAdminLabel.textContent = "Admin";
+    const addAdminFields = document.createElement("div");
+    addAdminFields.className = "admin-add";
+    const adminName = document.createElement("input");
+    adminName.placeholder = "Admin name";
+    const adminUsername = document.createElement("input");
+    adminUsername.placeholder = "Username";
+    const adminPassword = document.createElement("input");
+    adminPassword.type = "password";
+    adminPassword.placeholder = "Password";
+    const saveAdmin = document.createElement("button");
+    saveAdmin.type = "button";
+    saveAdmin.className = "solid";
+    saveAdmin.textContent = "Add admin";
+    saveAdmin.addEventListener("click", async () => {
+      try {
+        await api(`/api/clients/${client.id}/admins`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            display_name: adminName.value.trim(),
+            username: adminUsername.value.trim(),
+            password: adminPassword.value,
+          }),
+        });
+        await renderClients();
+        toast("Admin added.");
+      } catch (error) {
+        toast(error.message);
+      }
+    });
+    addAdminFields.append(adminName, adminUsername, adminPassword, saveAdmin);
+    addAdmin.append(addAdminLabel, addAdminFields);
+    card.append(addAdmin);
 
     const devices = tablets.filter((item) => item.client_id === client.id);
     devices.forEach((tablet) => {
@@ -2113,12 +2214,69 @@ $("loginForm").addEventListener("submit", async (event) => {
     $("loginError").textContent = error.message;
   }
 });
-$("signOutBtn").addEventListener("click", async () => {
+async function signOut() {
   await api("/api/logout", { method: "POST" });
   state.job = null;
   state.rows = [];
   state.jobs = [];
   showLogin();
+}
+$("signOutBtn").addEventListener("click", () => {
+  signOut().catch((error) => toast(error.message));
+});
+$("changePasswordBtn").addEventListener("click", () => {
+  if (state.user) openPasswordChange(state.user, false);
+});
+$("passwordCancel").addEventListener("click", () => {
+  if (state.forcePassword) return;
+  $("passwordDialog").close();
+});
+$("passwordSignOut").addEventListener("click", () => {
+  signOut().catch((error) => toast(error.message));
+});
+$("passwordDialog").addEventListener("cancel", (event) => {
+  if (state.forcePassword) event.preventDefault();
+});
+$("passwordForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.target;
+  $("passwordError").hidden = true;
+  const current = form.current_password.value;
+  const next = form.new_password.value;
+  const confirm = form.confirm_password.value;
+  if (next.length < 8) {
+    $("passwordError").hidden = false;
+    $("passwordError").textContent = "New password must be at least 8 characters.";
+    return;
+  }
+  if (next !== confirm) {
+    $("passwordError").hidden = false;
+    $("passwordError").textContent = "New passwords do not match.";
+    return;
+  }
+  try {
+    const user = await api("/api/change-password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        current_password: current,
+        new_password: next,
+        confirm_password: confirm,
+      }),
+    });
+    form.reset();
+    $("passwordDialog").close();
+    state.forcePassword = false;
+    toast("Password changed.");
+    if (!state.user || $("app").hidden) {
+      await boot();
+      return;
+    }
+    state.user = user;
+  } catch (error) {
+    $("passwordError").hidden = false;
+    $("passwordError").textContent = error.message;
+  }
 });
 const TABLET_STATUS = {
   registered: "Not approved yet",

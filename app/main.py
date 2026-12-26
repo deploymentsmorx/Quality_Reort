@@ -31,7 +31,7 @@ from app.ocr_pipeline import (
     read_incoming,
     save_settings,
 )
-from app.schemas import ClientIn, DeviceIn, ExportLinkIn, InstrumentIn, JobIn, LoginIn, RowIn, SaveIn, SettingsIn, TabletIn, UserIn
+from app.schemas import ChangePasswordIn, ClientAdminIn, ClientIn, DeviceIn, ExportLinkIn, InstrumentIn, JobIn, LoginIn, RowIn, SaveIn, SettingsIn, TabletIn, UserIn
 from app.seal import save_seal
 from app.seed import seed
 
@@ -119,9 +119,21 @@ def ensure_tablet_columns() -> None:
             connection.execute(text("ALTER TABLE tablets ADD COLUMN model VARCHAR(120) DEFAULT ''"))
 
 
+def ensure_user_columns() -> None:
+    inspector = inspect(engine)
+    if "users" not in inspector.get_table_names():
+        return
+    existing = {column["name"] for column in inspector.get_columns("users")}
+    if "must_change_password" not in existing:
+        default = "FALSE" if engine.dialect.name == "postgresql" else "0"
+        with engine.begin() as connection:
+            connection.execute(text(f"ALTER TABLE users ADD COLUMN must_change_password BOOLEAN DEFAULT {default}"))
+
+
 ensure_job_columns()
 ensure_row_columns()
 ensure_tablet_columns()
+ensure_user_columns()
 with SessionLocal() as session:
     seed(session)
 
@@ -186,6 +198,7 @@ def _public_user(user: User, client_name: str = "") -> dict:
         "header_label": header_label(user.username, user.display_name or "", user.role),
         "client_id": user.client_id,
         "client_name": client_name if user.role == "super_admin" else "",
+        "must_change_password": bool(getattr(user, "must_change_password", False)),
     }
 
 
@@ -415,6 +428,36 @@ def me():
     return actor()
 
 
+@app.post("/api/change-password")
+def change_password(body: ChangePasswordIn):
+    user = actor()
+    current = body.current_password
+    new = body.new_password
+    confirm = body.confirm_password
+    if not current or not new:
+        raise HTTPException(status_code=400, detail="Enter the current password and the new password.")
+    if len(new) < 8:
+        raise HTTPException(status_code=400, detail="New password must be at least 8 characters.")
+    if new != confirm:
+        raise HTTPException(status_code=400, detail="New passwords do not match.")
+    if new == current:
+        raise HTTPException(status_code=400, detail="Choose a different password.")
+    with db_session() as session:
+        row = session.get(User, user["id"])
+        if not row or not row.active:
+            raise HTTPException(status_code=401, detail="Sign in required.")
+        if not verify_password(current, row.password_hash):
+            raise HTTPException(status_code=400, detail="Current password is wrong.")
+        row.password_hash = hash_password(new)
+        row.must_change_password = False
+        session.commit()
+        client_name = ""
+        if row.client_id:
+            client = session.get(Client, row.client_id)
+            client_name = client.name if client else ""
+        return _public_user(row, client_name)
+
+
 @app.get("/api/clients")
 def list_clients():
     _require_super()
@@ -423,13 +466,22 @@ def list_clients():
         payload = []
         for client in clients:
             users = session.scalars(select(User).where(User.client_id == client.id)).all()
-            admin = next((item for item in users if item.role == "client_admin"), None)
+            admins = [item for item in users if item.role == "client_admin"]
+            admin = admins[0] if admins else None
             payload.append(
                 {
                     "id": client.id,
                     "name": client.name,
                     "admin_username": admin.username if admin else "",
                     "admin_name": admin.display_name if admin else "",
+                    "admins": [
+                        {
+                            "id": item.id,
+                            "username": item.username,
+                            "display_name": item.display_name,
+                        }
+                        for item in admins
+                    ],
                     "user_count": len(users),
                 }
             )
@@ -457,6 +509,7 @@ def create_client(body: ClientIn):
                 password_hash=hash_password(body.admin_password),
                 display_name=body.admin_name or body.name,
                 role="client_admin",
+                must_change_password=True,
             )
         )
         if body.device_name or body.device_model or body.device_serial:
@@ -478,6 +531,62 @@ def create_client(body: ClientIn):
         session.commit()
         session.refresh(client)
         return {"id": client.id, "name": client.name}
+
+
+def _admin_dict(user: User) -> dict:
+    return {
+        "id": user.id,
+        "username": user.username,
+        "display_name": user.display_name,
+        "role": user.role,
+        "role_label": role_label(user.role),
+    }
+
+
+@app.post("/api/clients/{client_id}/admins")
+def add_client_admin(client_id: int, body: ClientAdminIn):
+    _require_super()
+    if not body.username:
+        raise HTTPException(status_code=400, detail="Username is required.")
+    _check_password(body.password)
+    with db_session() as session:
+        client = session.get(Client, client_id)
+        if not client:
+            raise HTTPException(status_code=404, detail="Client not found.")
+        if _username_owner(session, body.username):
+            raise HTTPException(status_code=400, detail="That username is already in use.")
+        created = User(
+            client_id=client.id,
+            username=body.username,
+            password_hash=hash_password(body.password),
+            display_name=body.display_name or body.username,
+            role="client_admin",
+            must_change_password=True,
+        )
+        session.add(created)
+        session.commit()
+        session.refresh(created)
+        return _admin_dict(created)
+
+
+@app.delete("/api/clients/{client_id}/admins/{user_id}")
+def remove_client_admin(client_id: int, user_id: int):
+    _require_super()
+    with db_session() as session:
+        client = session.get(Client, client_id)
+        if not client:
+            raise HTTPException(status_code=404, detail="Client not found.")
+        target = session.get(User, user_id)
+        if not target or target.client_id != client.id or target.role != "client_admin":
+            raise HTTPException(status_code=404, detail="Admin not found.")
+        admins = session.scalars(
+            select(User).where(User.client_id == client.id, User.role == "client_admin")
+        ).all()
+        if len(admins) < 2:
+            raise HTTPException(status_code=400, detail="Keep at least one admin for this client.")
+        session.delete(target)
+        session.commit()
+    return {"ok": True}
 
 
 def _tablet_dict(tablet: Tablet, client_name: str) -> dict:
@@ -607,6 +716,7 @@ def create_user(body: UserIn):
             password_hash=hash_password(body.password),
             display_name=body.display_name or body.username,
             role=role,
+            must_change_password=True,
         )
         session.add(created)
         session.commit()
@@ -1231,7 +1341,12 @@ def _export_response(kind: str, job_id: int, scope: str, page: int | None, work_
             if not FORMATS[fmt].get("html_template"):
                 raise HTTPException(status_code=400, detail="This format does not have an HTML template yet.")
             try:
-                content = build_incoming_html(job, rows)
+                if fmt == "tata_mechanical":
+                    from app.tata_master import build_tata_preview_html
+
+                    content = build_tata_preview_html(job, rows)
+                else:
+                    content = build_incoming_html(job, rows)
             except FileNotFoundError as exc:
                 raise HTTPException(
                     status_code=500,

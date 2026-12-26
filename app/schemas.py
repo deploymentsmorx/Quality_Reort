@@ -275,3 +275,25 @@ class UserIn(BaseModel):
     @classmethod
     def clean_user(cls, value):
         return _text(value)
+
+
+class ClientAdminIn(BaseModel):
+    display_name: str = ""
+    username: str
+    password: str
+
+    @field_validator("display_name", "username", mode="before")
+    @classmethod
+    def clean_admin(cls, value):
+        return _text(value)
+
+
+class ChangePasswordIn(BaseModel):
+    current_password: str
+    new_password: str
+    confirm_password: str = ""
+
+    @field_validator("current_password", "new_password", "confirm_password", mode="before")
+    @classmethod
+    def clean_change_password(cls, value):
+        return "" if value is None else str(value)
